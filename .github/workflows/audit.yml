@@ -1,0 +1,70 @@
+name: Audit (nightly)
+
+# The slow, thorough checks: mutation testing, fault injection, full race runs
+# (in-process and across uvicorn workers) and benchmarks at scale. Too slow for
+# every push; run nightly and on demand. Each step writes its report to the run
+# summary / artifacts. See tools/audit/README.md.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dispatch
+          POSTGRES_PASSWORD: dispatch
+          POSTGRES_DB: dispatch_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dispatch -d dispatch_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://dispatch:dispatch@127.0.0.1:5432/dispatch_test
+      AUDIT_DATABASE_URL: postgresql+psycopg://dispatch:dispatch@127.0.0.1:5432/audit_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,postgres,audit]"
+          python - <<'PY'
+          import psycopg
+          with psycopg.connect("postgresql://dispatch:dispatch@127.0.0.1:5432/dispatch_test",
+                               autocommit=True) as c:
+              c.execute("CREATE DATABASE audit_ci")
+          PY
+      - name: Races (in-process, 200 iterations)
+        run: python -m tools.audit.races --iterations 200 --json races.json
+      - name: Races (HTTP, 4 uvicorn workers)
+        run: python -m tools.audit.races --http --workers 4 --iterations 100 --json races-http.json
+      - name: Fault injection
+        run: python -m tools.audit.faults
+      - name: Mutation testing (against PostgreSQL)
+        run: python -m tools.audit.mutation --postgres | tee mutation.txt
+      - name: Benchmarks (100k couriers, 300k orders)
+        run: python -m tools.audit.bench --strict --explain | tee bench.txt
+      - name: Full simulation
+        run: python -m tools.audit.sim --out sim.md --json sim.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-reports
+          path: |
+            races*.json
+            mutation.txt
+            bench.txt
+            sim.md
+            sim.json

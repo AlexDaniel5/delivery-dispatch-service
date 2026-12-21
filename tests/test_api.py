@@ -91,6 +91,15 @@ def test_idempotency_key_returns_same_order(client: TestClient) -> None:
     assert first.json()["id"] == second.json()["id"]
 
 
+def test_idempotency_key_reuse_with_other_body_422(client: TestClient) -> None:
+    headers = {"Idempotency-Key": "order-456"}
+    assert client.post("/orders", json=ORDER, headers=headers).status_code == 201
+    other = {**ORDER, "dropoff_lon": ORDER["dropoff_lon"] + 0.01}
+    resp = client.post("/orders", json=other, headers=headers)
+    assert resp.status_code == 422
+    assert "different request body" in resp.json()["detail"]
+
+
 def test_without_idempotency_key_creates_two(client: TestClient) -> None:
     first = client.post("/orders", json=ORDER)
     second = client.post("/orders", json=ORDER)

@@ -30,7 +30,11 @@ ALLOWED_TRANSITIONS: dict[OrderStatus, frozenset[OrderStatus]] = {
         {OrderStatus.ASSIGNED, OrderStatus.QUEUED, OrderStatus.CANCELLED}
     ),
     OrderStatus.QUEUED: frozenset({OrderStatus.ASSIGNED, OrderStatus.CANCELLED}),
-    OrderStatus.ASSIGNED: frozenset({OrderStatus.PICKED_UP, OrderStatus.CANCELLED}),
+    # ASSIGNED -> QUEUED is the system-only "unassign" used when the courier
+    # becomes unavailable before pickup, so the order is re-dispatched.
+    OrderStatus.ASSIGNED: frozenset(
+        {OrderStatus.PICKED_UP, OrderStatus.CANCELLED, OrderStatus.QUEUED}
+    ),
     OrderStatus.PICKED_UP: frozenset({OrderStatus.DELIVERED, OrderStatus.CANCELLED}),
     OrderStatus.DELIVERED: frozenset(),
     OrderStatus.CANCELLED: frozenset(),
@@ -38,6 +42,19 @@ ALLOWED_TRANSITIONS: dict[OrderStatus, frozenset[OrderStatus]] = {
 
 TERMINAL_STATES: frozenset[OrderStatus] = frozenset(
     state for state, nxt in ALLOWED_TRANSITIONS.items() if not nxt
+)
+
+# States in which an order holds a courier.
+ACTIVE_STATES: frozenset[OrderStatus] = frozenset({OrderStatus.ASSIGNED, OrderStatus.PICKED_UP})
+
+# States from which the dispatcher may assign a courier.
+DISPATCHABLE_STATES: frozenset[OrderStatus] = frozenset({OrderStatus.PENDING, OrderStatus.QUEUED})
+
+# Targets an API client may request. Everything else (pending, queued, assigned)
+# is owned by the dispatcher: letting clients set ``assigned`` produced orders
+# marked assigned with no courier (audit finding D5).
+CLIENT_REQUESTABLE_TARGETS: frozenset[OrderStatus] = frozenset(
+    {OrderStatus.PICKED_UP, OrderStatus.DELIVERED, OrderStatus.CANCELLED}
 )
 
 

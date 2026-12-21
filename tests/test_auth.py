@@ -1,4 +1,4 @@
-"""Tests for API-key authentication on write endpoints."""
+"""Tests for API-key authentication."""
 
 from __future__ import annotations
 
@@ -48,9 +48,61 @@ def test_second_valid_key_ok(client: TestClient, auth_enabled: str) -> None:
     assert resp.status_code == 201
 
 
-def test_reads_do_not_require_key(client: TestClient, auth_enabled: str) -> None:
+READ_PATHS = ["/couriers", "/couriers/x", "/orders", "/orders/x", "/orders/x/events"]
+
+
+@pytest.mark.parametrize("path", READ_PATHS)
+def test_reads_require_key_when_auth_enabled(
+    client: TestClient, auth_enabled: str, path: str
+) -> None:
+    # Reads expose courier locations and customer addresses (audit D31).
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers={"X-API-Key": "wrong"}).status_code == 403
+    # With a key the request reaches the handler (404 for unknown ids).
+    assert client.get(path, headers={"X-API-Key": auth_enabled}).status_code in (200, 404)
+
+
+def test_courier_location_hidden_without_key(client: TestClient, auth_enabled: str) -> None:
+    key = {"X-API-Key": auth_enabled}
+    courier = client.post("/couriers", json=COURIER, headers=key).json()
+    resp = client.get(f"/couriers/{courier['id']}")
+    assert resp.status_code == 401
+    assert "lat" not in resp.text
+
+
+def test_patch_courier_requires_key(client: TestClient, auth_enabled: str) -> None:
+    key = {"X-API-Key": auth_enabled}
+    courier = client.post("/couriers", json=COURIER, headers=key).json()
+    url = f"/couriers/{courier['id']}"
+    assert client.patch(url, json={"status": "offline"}).status_code == 401
+    assert client.patch(url, json={"status": "offline"}, headers=key).status_code == 200
+
+
+def test_blank_key_list_means_auth_disabled(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DISPATCH_API_KEYS", "")
+    get_settings.cache_clear()
     assert client.get("/couriers").status_code == 200
-    assert client.get("/orders").status_code == 200
+
+
+def test_unusable_key_list_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    # " , " used to silently disable auth (audit D32); now it's a config error.
+    from pydantic import ValidationError
+
+    monkeypatch.setenv("DISPATCH_API_KEYS", " , ")
+    get_settings.cache_clear()
+    with pytest.raises(ValidationError):
+        get_settings()
+
+
+def test_production_requires_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pydantic import ValidationError
+
+    monkeypatch.setenv("DISPATCH_ENVIRONMENT", "production")
+    get_settings.cache_clear()
+    with pytest.raises(ValidationError, match="API_KEYS"):
+        get_settings()
 
 
 def test_health_and_metrics_open(client: TestClient, auth_enabled: str) -> None:

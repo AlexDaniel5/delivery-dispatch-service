@@ -14,3 +14,7 @@ tests/
 dist/
 build/
 *.egg-info/
+tools/
+*.md
+!README.md
+PROJECT_IMPROVEMENT_ROADMAP.md

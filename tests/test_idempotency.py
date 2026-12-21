@@ -87,3 +87,51 @@ def test_concurrent_same_key_creates_one_order() -> None:
         assert verify.query(Order).filter(Order.idempotency_key == "race").count() == 1
     finally:
         verify.close()
+
+
+def test_key_reused_with_different_body_rejected(
+    session: Session, service: DispatchService
+) -> None:
+    import pytest
+
+    from app.dispatch import IdempotencyKeyReuseError
+    from app.models import Order
+
+    service.create_order(session, NEAR, idempotency_key="k")
+    other = NEAR.model_copy(update={"dropoff_lat": 0.02})
+    with pytest.raises(IdempotencyKeyReuseError):
+        service.create_order(session, other, idempotency_key="k")
+    assert session.query(Order).count() == 1
+
+
+def test_concurrent_same_key_different_bodies_one_wins() -> None:
+    """The losing request of a same-key race with another body must not get the winner's order."""
+    from app.dispatch import IdempotencyKeyReuseError
+    from app.models import Order
+
+    bodies = [NEAR, NEAR.model_copy(update={"pickup_lat": 0.001})]
+    outcomes: list[str] = []
+    barrier = threading.Barrier(2)
+
+    def worker(body: OrderCreate) -> None:
+        db = SessionLocal()
+        try:
+            barrier.wait()
+            DispatchService().create_order(db, body, idempotency_key="race2")
+            outcomes.append("created-or-replayed")
+        except IdempotencyKeyReuseError:
+            outcomes.append("rejected")
+        finally:
+            db.close()
+
+    threads = [threading.Thread(target=worker, args=(b,)) for b in bodies]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(outcomes) == ["created-or-replayed", "rejected"]
+    verify = SessionLocal()
+    try:
+        assert verify.query(Order).filter(Order.idempotency_key == "race2").count() == 1
+    finally:
+        verify.close()

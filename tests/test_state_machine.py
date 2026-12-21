@@ -21,6 +21,9 @@ VALID = [
     (OrderStatus.QUEUED, OrderStatus.CANCELLED),
     (OrderStatus.ASSIGNED, OrderStatus.PICKED_UP),
     (OrderStatus.ASSIGNED, OrderStatus.CANCELLED),
+    # Un-assignment (courier went offline, or integrity repair). Only the
+    # dispatcher can do this: see test_client_cannot_request_dispatcher_states.
+    (OrderStatus.ASSIGNED, OrderStatus.QUEUED),
     (OrderStatus.PICKED_UP, OrderStatus.DELIVERED),
     (OrderStatus.PICKED_UP, OrderStatus.CANCELLED),
 ]
@@ -32,7 +35,6 @@ INVALID = [
     (OrderStatus.QUEUED, OrderStatus.DELIVERED),
     (OrderStatus.QUEUED, OrderStatus.PENDING),
     (OrderStatus.ASSIGNED, OrderStatus.DELIVERED),
-    (OrderStatus.ASSIGNED, OrderStatus.QUEUED),
     (OrderStatus.ASSIGNED, OrderStatus.PENDING),
     (OrderStatus.PICKED_UP, OrderStatus.ASSIGNED),
     (OrderStatus.PICKED_UP, OrderStatus.QUEUED),
@@ -105,3 +107,13 @@ def test_cancellable_from_all_non_terminal_states() -> None:
 def test_enum_values_are_strings() -> None:
     assert OrderStatus.PENDING == "pending"
     assert OrderStatus.DELIVERED.value == "delivered"
+
+
+def test_client_requestable_targets_exclude_dispatcher_states() -> None:
+    from app.state_machine import CLIENT_REQUESTABLE_TARGETS
+
+    assert {
+        OrderStatus.PICKED_UP,
+        OrderStatus.DELIVERED,
+        OrderStatus.CANCELLED,
+    } == CLIENT_REQUESTABLE_TARGETS

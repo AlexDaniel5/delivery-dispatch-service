@@ -38,10 +38,15 @@ def test_courier_marked_busy_after_assignment(session: Session, service: Dispatc
 
 
 def test_nearest_courier_is_chosen(session: Session, service: DispatchService) -> None:
-    add_courier(session, courier_id="far", lat=0.08, lon=0.08)
-    add_courier(session, courier_id="near", lat=0.001, lon=0.001)
+    # Both couriers are inside the 10 km radius (the old version of this test
+    # put "far" at 12.6 km, so it passed even if distance were ignored). The
+    # far courier is inserted first and sorts first by id, so neither insertion
+    # order nor id order can make the test pass by accident.
+    add_courier(session, courier_id="a-far", lat=0.03, lon=0.03)  # ~4.7 km
+    add_courier(session, courier_id="z-near", lat=0.001, lon=0.001)  # ~0.16 km
     order, _ = service.create_order(session, NEAR)
-    assert order.courier_id == "near"
+    assert order.courier_id == "z-near"
+    assert order.distance_km is not None and order.distance_km < 0.2
 
 
 def test_courier_outside_radius_not_assigned(

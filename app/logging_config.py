@@ -50,6 +50,19 @@ def configure_logging(level: int = logging.INFO) -> None:
     root.addHandler(handler)
     root.setLevel(level)
 
+    # uvicorn installs its own plaintext handlers and doesn't propagate, which
+    # produced mixed plaintext/JSON output and a duplicate access line for every
+    # request (audit finding D41). Route its loggers through the JSON handler and
+    # silence its access log: the request middleware already logs each request.
+    for name in ("uvicorn", "uvicorn.error"):
+        lg = logging.getLogger(name)
+        lg.handlers.clear()
+        lg.propagate = True
+    access = logging.getLogger("uvicorn.access")
+    access.handlers.clear()
+    access.propagate = False
+    access.disabled = True
+
 
 def get_logger(name: str) -> logging.Logger:
     """Return a named logger."""

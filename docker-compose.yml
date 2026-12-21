@@ -5,8 +5,8 @@ services:
       POSTGRES_USER: dispatch
       POSTGRES_PASSWORD: dispatch
       POSTGRES_DB: dispatch
-    ports:
-      - "5432:5432"
+    # Not published to the host: only the app (and migrate) reach it. For local
+    # debugging, add  ports: ["127.0.0.1:5432:5432"].
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -15,22 +15,40 @@ services:
       timeout: 3s
       retries: 10
 
+  # Schema migrations run once, before the app starts, instead of in every app
+  # replica's start command (concurrent `alembic upgrade` from several replicas
+  # would race).
+  migrate:
+    build: .
+    environment:
+      DISPATCH_DATABASE_URL: postgresql+psycopg://dispatch:dispatch@db:5432/dispatch
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
   app:
     build: .
     environment:
       DISPATCH_DATABASE_URL: postgresql+psycopg://dispatch:dispatch@db:5432/dispatch
+      DISPATCH_ENVIRONMENT: ${DISPATCH_ENVIRONMENT:-production}
       DISPATCH_ASSIGNMENT_RADIUS_KM: "10.0"
       DISPATCH_COURIER_SPEED_KMH: "30.0"
-      # Production: apply schema via Alembic migrations, not create_all-on-startup.
       DISPATCH_AUTO_CREATE_TABLES: "false"
-      # Set to enable API-key auth, e.g. "key-a,key-b".
-      DISPATCH_API_KEYS: ""
-    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+      # Required in production: comma-separated API keys, e.g. "key-a,key-b".
+      DISPATCH_API_KEYS: ${DISPATCH_API_KEYS:?set DISPATCH_API_KEYS}
     ports:
       - "8000:8000"
+    stop_grace_period: 15s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=4).status != 200)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:
