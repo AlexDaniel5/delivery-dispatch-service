@@ -120,6 +120,8 @@ jobs:
           pip install -e ".[dev]"
       - name: Simulator regression tests (v1 baseline equivalence, service cross-check)
         run: pytest -q tools/audit/sim
+      - name: Simulator v3 tests (determinism, conservation, capacity, shift ends, metrics)
+        run: pytest -q tools/audit/sim3 tests/test_routing.py
       - name: Quick strategy comparison
         run: python -m tools.audit.sim --quick --scenarios A --out sim-quick.md
       - uses: actions/upload-artifact@v4

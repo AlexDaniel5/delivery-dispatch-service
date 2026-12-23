@@ -16,6 +16,10 @@ None of this is imported by the application, and the normal test suite
 | `mutation` | Would the test suite notice if a specific safety mechanism broke? | – (PG optional) | nightly |
 | `sim` | Which dispatch strategy gives the best delivery experience, and how does it degrade under load? Does the simulator agree with the real service? | – (PG optional) | every push (regression tests, quick run); nightly (full) |
 | `bench` | How fast is each operation at fleet scale, and is every query using an index? | PostgreSQL | every push (small, budgets enforced); nightly (100k couriers) |
+| `sim3` | Phase 2: do multi-order routes, two-stage commitment, deadlines, shift ends and fairness weights beat the production policy, and by how much (paired confidence intervals)? See `sim3/README.md`, `sim3/results_v3.md`. | – | every push (`pytest tools/audit/sim3`) |
+| `events` | Phase 2: are events missed or out of order on resume; what can a scoped key read or do; what can one key do to others (floods, replay, WebSockets)? See `events/FINDINGS.md`. | PostgreSQL | on demand |
+| `scale` | Phase 2: where is the throughput ceiling (dispatch lock, CPU, pool), how do queries behave at 3M orders, how many WebSocket messages can a worker deliver? Phase 3 (Finding 6): what the dispatch lock protects, region locks against a per-region loop, and the event-ordering lock as the next ceiling. See `scale/FINDINGS.md`. | PostgreSQL | on demand |
+| `research/` | Literature review behind the dispatch prototypes (`DISPATCH_RESEARCH.md`) | – | – |
 | `archive/` | Original scratch scripts from the investigation (reference only, not run) | – | – |
 
 ## Setup
@@ -146,6 +150,17 @@ when an operation's median exceeds its budget. The budgets are about 2× the
 100k-courier measurement. They sit below the numbers from before the
 local-dispatch-pass optimisation, and they are checked to fail when that
 optimisation is removed.
+
+The policy comes from the environment. To bench the `planned` policy, set
+`DISPATCH_DISPATCH_POLICY=planned`.
+
+| 100k couriers, 300k orders; median, December 2026 | `cost` | `planned` |
+| --- | --- | --- |
+| create (assigned) | 15.4 ms | 20.5 ms |
+| sweep, consistent state | 99 ms | 190 ms |
+
+`planned` searches nearby idle *and* busy couriers. Before
+`ix_couriers_busy_lat_lon` existed, its sweep took 586 ms, over budget.
 
 ### `archive/v2_investigation/`
 

@@ -322,3 +322,111 @@ def test_every_policy_is_race_free(
         )
         _race(4, lambda s, i: _service().create_order(s, ORDER))
         _assert_consistent(session)
+
+
+def test_going_offline_locks_the_order_before_the_courier(session: Session) -> None:
+    """Lock order matches advance_order (order, then courier), so "courier goes
+    offline" and "cancel its order" cannot deadlock. Deterministic: while the
+    order's row lock is held elsewhere, the offline request must wait on it
+    *without* holding the courier row."""
+    from sqlalchemy import text
+
+    svc = DispatchService()
+    add_courier(session, courier_id="c1")
+    order, _ = svc.create_order(session, ORDER)
+    assert order.courier_id == "c1"
+    with SessionLocal() as holder, SessionLocal() as probe:
+        holder.execute(text("SELECT 1 FROM orders WHERE id = :i FOR UPDATE"), {"i": order.id})
+        done = threading.Event()
+
+        def go_offline() -> None:
+            with SessionLocal() as s:
+                svc.update_courier(s, "c1", status=CourierStatus.OFFLINE)
+            done.set()
+
+        worker = threading.Thread(target=go_offline)
+        worker.start()
+        try:
+            assert not done.wait(0.5)  # blocked on the order lock
+            # The courier row is not locked meanwhile (NOWAIT raises if it is).
+            probe.execute(text("SELECT 1 FROM couriers WHERE id = 'c1' FOR UPDATE NOWAIT"))
+            probe.rollback()
+        finally:
+            holder.rollback()
+            worker.join(10)
+    assert done.is_set()
+    session.expire_all()
+    assert session.get(Order, order.id).status == OrderStatus.QUEUED  # type: ignore[union-attr]
+    assert check_invariants(session) == []
+
+
+def test_offline_and_cancel_race_without_deadlocks(session: Session) -> None:
+    """The original lock-order inversion deadlocked here in most rounds (each
+    deadlock costs ~1 s before PostgreSQL aborts one side and it retries)."""
+    import time
+
+    svc = DispatchService()
+    for r in range(ROUNDS):
+        cid = f"c{r}"
+        add_courier(session, courier_id=cid, lat=10.0 + r, lon=10.0)
+        order, _ = svc.create_order(
+            session,
+            OrderCreate(
+                pickup_lat=10.0 + r, pickup_lon=10.0, dropoff_lat=10.01 + r, dropoff_lon=10.0
+            ),
+        )
+        assert order.courier_id == cid
+        t0 = time.monotonic()
+        _race(
+            2,
+            lambda s, i, o=order.id, c=cid: (
+                svc.update_courier(s, c, status=CourierStatus.OFFLINE)
+                if i == 0
+                else svc.advance_order(s, o, OrderStatus.CANCELLED)
+            ),
+        )
+        assert time.monotonic() - t0 < 0.8, f"round {r}: stalled (deadlock detection)"
+        session.expire_all()
+        assert check_invariants(session) == []
+
+
+@pytest.mark.parametrize("snapshot", [True, False], ids=["snapshot", "read_committed"])
+def test_invariant_check_sees_one_snapshot(session: Session, snapshot: bool) -> None:
+    """A consistent commit (an order created and assigned) landing between the
+    checker's statements is not a violation. Under READ COMMITTED the checker
+    sees half of it; ``check_invariants_snapshot`` must not."""
+    from sqlalchemy import event
+
+    from app.invariants import check_invariants_snapshot
+
+    svc = DispatchService()
+    add_courier(session, courier_id="c1")
+    add_courier(session, courier_id="c2", lat=1.0)
+    svc.create_order(session, ORDER)  # some state before the check
+    committed = {"n": 0}
+
+    with SessionLocal() as checker:
+        conn = checker.connection()
+
+        def interleave(*_a: Any) -> None:
+            committed["n"] += 1
+            if committed["n"] == 2:  # after the checker's first read
+                with SessionLocal() as other:
+                    svc.create_order(
+                        other,
+                        OrderCreate(
+                            pickup_lat=1.0, pickup_lon=0.0, dropoff_lat=1.01, dropoff_lon=0.0
+                        ),
+                    )
+
+        checker.rollback()
+        event.listen(conn.engine, "before_cursor_execute", interleave)
+        try:
+            check = check_invariants_snapshot if snapshot else check_invariants
+            problems = check(checker)
+        finally:
+            event.remove(conn.engine, "before_cursor_execute", interleave)
+    assert committed["n"] > 2
+    # Without the snapshot the same interleaving shows a false violation:
+    # the test can tell the two apart.
+    assert (problems == []) is snapshot, problems

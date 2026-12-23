@@ -1,0 +1,33 @@
+# start 2026-12-22T02:03:10-05:00 load: 13.22 11.91 15.02 app_diff_sha256: 4159118c42becaa5
+# args: --mode http --workers 8 --pool-size 4 --max-overflow 2 --couriers 2000 --orders-per-s 10 --ping-interval 30 --steps 2,3 --step-s 30 --history 100000 --release-conn --lock loop --loop-ms 100 --no-pre-ping
+seeded 2000 couriers (1200 busy), 100000 historic orders in 6.1s
+### mode=http workers=8 threads=32 couriers=2000 cities=4 lock=loop kick=always events=postgres release_conn=True create_split=False pre_ping=False event_lock=app loop_ms=100.0 base orders/s=10.0 ping every 30.0s
+
+| m | offered ev/s (orders, pings) | done ev/s | create p50/p95/p99 ms | ping p50/p95/p99 ms | deliver p50/p99 ms | errors | lock busy | lock wait p99 ms (create/loc-kick) | PG advisory waiters | conns max | CPU cores app/gen/db |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2 | 184 (19.0, 133) | 184 | 131/282/412 | 26.0/159/256 | 159/412 | 0 | 2% | -/- | 5.3 | 41 | 2.98/0.13/0.38 |
+| 3 | 279 (30.1, 200) | 279 | 2084/3692/4468 | 1566/3357/4062 | 2084/4468 | 0 | 1% | -/- | 39.6 | 63 | 3.74/0.18/0.63 |
+
+m=2: lock hold by operation (share, mean, p99 ms, n):
+  sweep                        100.0%  mean 19.2  p99 41.6  n=24
+  commit (incl. event write) mean/p99 ms: advance:delivered 93.3/212, advance:picked_up 92.2/212, create_order 90.2/212, location 7.53/21.5, loop 0.07/0.47, sweep 1.86/10.7
+  location kicks: 0 passes, 0 assigned something; skipped 0; lost claims 0; zone cells/pass 0.00
+  counters: {'loop:full_passes': 56, 'loop:freed_couriers': 450, 'loop:ticks': 912, 'loop:assigned': 559}
+  loop:tick_ms: n=912 mean 79.9 p50 16.1 p99 664
+  loop:batch_size: n=914 mean 0.62 p50 0.01 p99 3.86
+  pg: {'idle_in_txn': 3.43, 'active': 6.87, 'wait=:': 0.26, 'wait=Lock:advisory': 5.27, 'wait=LWLock:ProcArray': 0.01, 'advisory_waiters_key=7142003': 5.21, 'wait=LWLock:WALWrite': 0.57, 'wait=IO:WALSync': 0.65, 'wait=Lock:object': 0.04, 'wait=Client:ClientRead': 0.05, 'wait=IO:WALWrite': 0.01, 'advisory_waiters_key=7142001': 0.02, 'wait=Lock:transactionid': 0.01, 'connections_max': 41.0}
+m=3: lock hold by operation (share, mean, p99 ms, n):
+  sweep                        100.0%  mean 14.8  p99 28.6  n=17
+  commit (incl. event write) mean/p99 ms: advance:delivered 512/604, advance:picked_up 510/604, create_order 504/604, location 7.73/19.5, loop 0.07/0.12, sweep 1.77/6.22
+  location kicks: 0 passes, 0 assigned something; skipped 0; lost claims 0; zone cells/pass 0.00
+  counters: {'loop:full_passes': 11, 'loop:freed_couriers': 349, 'loop:ticks': 26, 'loop:assigned': 126}
+  loop:tick_ms: n=26 mean 2545 p50 61.3 p99 16967
+  loop:batch_size: n=30 mean 14.8 p50 1.98 p99 118
+  pg: {'idle_in_txn': 3.03, 'active': 42.24, 'wait=Lock:advisory': 39.63, 'advisory_waiters_key=7142003': 39.6, 'wait=LWLock:WALWrite': 1.01, 'wait=IO:WALSync': 0.76, 'wait=Lock:transactionid': 0.33, 'wait=:': 0.26, 'wait=Client:ClientRead': 0.15, 'wait=Lock:object': 0.07, 'wait=IO:DataFileExtend': 0.0, 'wait=IO:WALWrite': 0.01, 'connections_max': 63.0}
+
+order created -> assigned (event log, ms): m | orders | p50/p90/p99/max | never | by sweep
+  2 | 543 | 233/731/1177/1817 | 0 | 0
+  3 | 767 | 10535/22583/27325/29449 | 517 | 0
+
+post-run: {'sweep_assignments': 0, 'waiting_at_end': {'pending': 638}, 'couriers_with_two_active_orders': 0, 'busy_couriers_without_order': 0, 'tables': {'couriers': [11971, 1, 11332, 2000], 'orders': [3220, 0, 3048, 102668], 'order_events': [0, 0, 0, 104707]}, 'leaders': {'loop:leader_acquired:3': 1, 'loop:leader_acquired:1': 1, 'loop:leader_acquired:2': 1, 'loop:leader_acquired:0': 1}, 'invariants': {'violations': 0, 'examples': [], 'quiescent_only': 250, 'quiescent_idle_courier': 125, 'quiescent_examples': ['order 4feea051-e724-4e5f-aaf3-6cf26fe612a1 left pending', 'order 46e50dff-f78f-4773-83ac-078feab325bf left pending', 'order 93003577-c7b3-4d43-a330-7ee239e23846 left pending', 'order a29c4f64-de16-4ef9-9933-1dc8a61afdb0 left pending', 'order c0981049-ab7a-4d84-b475-f2c40dd47ccb left pending']}}
+# end 2026-12-22T02:04:28-05:00 load: 9.21 10.93 14.41

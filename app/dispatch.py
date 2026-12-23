@@ -33,7 +33,7 @@ import time
 import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, TypeVar
 
 from sqlalchemy import CursorResult, and_, exists, func, select, update
@@ -43,16 +43,34 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.database import transaction
 from app.dispatch_policy import FreeCourier, WaitingOrder, plan
-from app.events import BUS_OVERRIDE_KEY, EventBus, event_bus, record_event
-from app.geo import eta_minutes
+from app.events import (
+    BUS_OVERRIDE_KEY,
+    PRINCIPAL_KEY,
+    EventBus,
+    event_bus,
+    event_message,
+    stage_order_event,
+)
+from app.geo import eta_minutes, haversine_km
 from app.metrics import (
+    assignment_wait_seconds,
     assignments_total,
+    deliveries_total,
+    delivery_duration_seconds,
     dispatch_latency_seconds,
     integrity_repairs_total,
     order_transitions_total,
     orders_created_total,
 )
-from app.models import Courier, Order, OrderEvent, utcnow
+from app.models import Courier, Order, utcnow
+from app.planner import (
+    CommitConfig,
+    CourierPlanState,
+    PlannerConfig,
+    estimate_free,
+    plan_commitments,
+)
+from app.routing import Limits, OrderSpec
 from app.schemas import CourierCreate, OrderCreate
 from app.state_machine import (
     ACTIVE_STATES,
@@ -78,6 +96,19 @@ _PER_ORDER_CANDIDATES = 25
 # per-order spatial query can't starve an order that has a courier in range.
 assert _PER_ORDER_CANDIDATES > _PER_ORDER_QUERY_MAX_ORDERS
 _KM_PER_DEG_LAT = 111.195
+_HIGH_PRIORITY_WEIGHT = 3.0
+
+
+def _minutes(dt: datetime) -> float:
+    """A datetime on the planner's clock (minutes since the epoch)."""
+    return dt.timestamp() / 60.0
+
+
+class _Keep:
+    """Sentinel type: leave the field unchanged (``None`` means clear it)."""
+
+
+KEEP = _Keep()
 
 
 class DispatchError(Exception):
@@ -106,6 +137,10 @@ class LocationWhileOfflineError(DispatchError):
 
 class IdempotencyKeyReuseError(DispatchError):
     """An idempotency key was reused with a different request body."""
+
+
+class InvalidTimingError(DispatchError, ValueError):
+    """Order timing that can't be met or is inconsistent (e.g. a past deadline)."""
 
 
 @dataclass
@@ -196,22 +231,29 @@ class DispatchService:
         actor: str,
         reason: str | None = None,
     ) -> None:
-        """Append an ``order_events`` row and queue its post-commit delivery."""
-        now = self.clock()
-        row = OrderEvent(
-            order_id=order.id,
-            type="order_status",
-            from_status=previous.value if previous is not None else None,
-            to_status=order.status.value,
-            courier_id=order.courier_id,
-            actor=actor,
-            reason=reason,
-            payload={"eta_minutes": order.eta_minutes, "distance_km": order.distance_km},
-            occurred_at=now,
+        """Stage an ``order_events`` row; it is written, with an id drawn in
+        commit order, and delivered when the transaction commits."""
+        stage_order_event(
+            session,
+            {
+                "order_id": order.id,
+                "type": "order_status",
+                "from_status": previous.value if previous is not None else None,
+                "to_status": order.status.value,
+                "courier_id": order.courier_id,
+                "actor": actor,
+                # Only changes the caller asked for; dispatcher/sweep decisions
+                # made in the same transaction aren't attributed to it.
+                "actor_principal": session.info.get(PRINCIPAL_KEY) if actor == "api" else None,
+                "reason": reason,
+                "payload": {
+                    "eta_minutes": order.eta_minutes,
+                    "distance_km": order.distance_km,
+                    "merchant_id": order.merchant_id,
+                },
+                "occurred_at": self.clock(),
+            },
         )
-        session.add(row)
-        session.flush()
-        record_event(session, event_message(row))
         session.info[BUS_OVERRIDE_KEY] = self.bus
         order_transitions_total.labels(to_status=order.status.value).inc()
 
@@ -301,7 +343,12 @@ class DispatchService:
 
     @staticmethod
     def _nearest_couriers(
-        session: Session, filters: list[Any], lat: float, lon: float, radius: float
+        session: Session,
+        filters: list[Any],
+        lat: float,
+        lon: float,
+        radius: float,
+        k: int = _PER_ORDER_CANDIDATES,
     ) -> list[Any]:
         """The ``_PER_ORDER_CANDIDATES`` nearest available couriers within ``radius``.
 
@@ -313,7 +360,6 @@ class DispatchService:
         radius (thousands).
         """
         cols = (Courier.id, Courier.lat, Courier.lon)
-        k = _PER_ORDER_CANDIDATES
         half = radius / 8
         while True:
             half = min(half, radius)
@@ -397,6 +443,8 @@ class DispatchService:
         self, session: Session, orders: list[Order], actor: str
     ) -> tuple[list[Order], int]:
         """One planning round; returns (orders assigned, number of lost claims)."""
+        if self.settings.dispatch_policy == "planned":
+            return self._plan_and_apply_planned(session, orders, actor)
         now = self.clock()
         couriers = self._free_couriers(session, orders)
         waiting = [
@@ -430,11 +478,233 @@ class DispatchService:
                 session.refresh(order)
         return won, lost
 
+    def _estimate_delivery(self, order: Order, distance_km: float, start: datetime) -> datetime:
+        """Predicted delivery for a courier ``distance_km`` from the pickup at
+        ``start``: travel, wait for readiness, service, ride, service."""
+        speed = self.settings.courier_speed_kmh
+        t = start + timedelta(minutes=eta_minutes(distance_km, speed))
+        if order.ready_at is not None and order.ready_at > t:
+            t = order.ready_at
+        ride = haversine_km(
+            order.pickup_lat, order.pickup_lon, order.dropoff_lat, order.dropoff_lon
+        )
+        return t + timedelta(
+            minutes=self.settings.pickup_service_minutes
+            + eta_minutes(ride, speed)
+            + self.settings.dropoff_service_minutes
+        )
+
+    # -- the "planned" policy (two-stage commitment) -------------------------------
+
+    def _order_spec(self, o: Order) -> OrderSpec:
+        created = _minutes(o.created_at)
+        ready = _minutes(o.ready_at) if o.ready_at is not None else created
+        return OrderSpec(
+            o.id,
+            (o.pickup_lat, o.pickup_lon),
+            (o.dropoff_lat, o.dropoff_lon),
+            created_at=created,
+            ready_at=max(ready, created),
+            deadline=_minutes(o.deliver_by) if o.deliver_by is not None else None,
+            weight=_HIGH_PRIORITY_WEIGHT if o.priority else 1.0,
+        )
+
+    def _travel_minutes(self, a: tuple[float, float], b: tuple[float, float]) -> float:
+        return eta_minutes(haversine_km(a[0], a[1], b[0], b[1]), self.settings.courier_speed_kmh)
+
+    def _plan_and_apply_planned(
+        self, session: Session, orders: list[Order], actor: str
+    ) -> tuple[list[Order], int]:
+        """Plan ``orders`` with :func:`app.planner.plan_commitments` and apply it.
+
+        * Candidates: the nearest idle *and* the nearest busy couriers of each
+          order (separately: busy couriers cluster at restaurants and would
+          hide an idle one), plus the courier it is tentatively planned on.
+        * A busy courier is planned from the predicted end of its current
+          delivery.
+        * Tentative orders of these couriers that aren't being re-planned now
+          stay on their routes (``fixed``).
+        * Commitments are claimed exactly like the other policies'
+          (compare-and-set in a savepoint); tentative plans only set
+          ``planned_courier_id``/``estimated_delivery_at`` on the waiting
+          order and never touch the courier.
+        """
+        st = self.settings
+        now_dt = self.clock()
+        now = _minutes(now_dt)
+        radius = st.assignment_radius_km
+        k = st.planned_candidates
+        base = self._courier_filters()
+        idle_filters = base
+        busy_filters = [Courier.status == CourierStatus.BUSY, *base[1:]]
+        shift_open = (Courier.available_until.is_(None)) | (Courier.available_until > now_dt)
+        cand: dict[str, list[str]] = {}
+        positions: dict[str, tuple[float, float]] = {}
+        idle_ids: set[str] = set()
+        for o in orders:
+            ids: list[str] = []
+            for filters, idle in ((idle_filters, True), (busy_filters, False)):
+                rows = self._nearest_couriers(
+                    session, [*filters, shift_open], o.pickup_lat, o.pickup_lon, radius, k
+                )
+                for r in rows:
+                    positions[r.id] = (r.lat, r.lon)
+                    if idle:
+                        idle_ids.add(r.id)
+                    ids.append(r.id)
+            cand[o.id] = ids
+        incumbent = {o.id: o.planned_courier_id for o in orders if o.planned_courier_id}
+        missing = {c for c in incumbent.values() if c not in positions}
+        if missing:
+            for row in session.execute(
+                select(Courier.id, Courier.lat, Courier.lon, Courier.status).where(
+                    Courier.id.in_(sorted(missing)),
+                    Courier.status.in_([CourierStatus.AVAILABLE, CourierStatus.BUSY]),
+                    shift_open,
+                )
+            ):
+                positions[row.id] = (row.lat, row.lon)
+                if row.status == CourierStatus.AVAILABLE:
+                    idle_ids.add(row.id)
+        if not positions:
+            return [], 0
+        info = {
+            row.id: row
+            for row in session.execute(
+                select(Courier.id, Courier.current_order_id, Courier.available_until).where(
+                    Courier.id.in_(sorted(positions))
+                )
+            )
+        }
+        current_ids = [r.current_order_id for r in info.values() if r.current_order_id]
+        current = (
+            {
+                o.id: o
+                for o in session.execute(select(Order).where(Order.id.in_(current_ids))).scalars()
+            }
+            if current_ids
+            else {}
+        )
+        states: list[CourierPlanState] = []
+        for cid, loc in positions.items():
+            facts = info.get(cid)
+            if facts is None:
+                continue
+            until = _minutes(facts.available_until) if facts.available_until else math.inf
+            if cid in idle_ids:
+                states.append(CourierPlanState(cid, loc, now, True, until))
+                continue
+            held = current.get(facts.current_order_id) if facts.current_order_id else None
+            if held is None or held.status not in ACTIVE_STATES:
+                continue  # inconsistent; the sweep repairs it
+            spec = self._order_spec(held)
+            t = estimate_free(
+                now,
+                loc,
+                spec.pickup,
+                spec.dropoff,
+                held.status == OrderStatus.PICKED_UP,
+                spec.ready_at,
+                self._travel_minutes,
+                st.pickup_service_minutes,
+                st.dropoff_service_minutes,
+            )
+            states.append(
+                CourierPlanState(cid, (held.dropoff_lat, held.dropoff_lon), t, False, until)
+            )
+        replanned = {o.id for o in orders}
+        fixed: dict[str, list[OrderSpec]] = {}
+        for o in session.execute(
+            select(Order)
+            .where(
+                Order.planned_courier_id.in_(sorted(positions)),
+                Order.status.in_(list(DISPATCHABLE_STATES)),
+            )
+            .order_by(Order.created_at, Order.id)
+        ).scalars():
+            if o.id not in replanned and o.planned_courier_id is not None:
+                fixed.setdefault(o.planned_courier_id, []).append(self._order_spec(o))
+        cfg = CommitConfig(
+            planner=PlannerConfig(
+                method="cost",
+                limits=Limits(lateness_weight=st.planned_lateness_weight),
+                pickup_service_min=st.pickup_service_minutes,
+                dropoff_service_min=st.dropoff_service_minutes,
+                age_weight=st.dispatch_age_weight,
+                switch_penalty_min=st.planned_switch_penalty_minutes,
+            ),
+            commit_slack_min=st.planned_commit_slack_minutes,
+            lookahead_min=st.planned_lookahead_minutes,
+            max_hold_min=st.planned_max_hold_minutes,
+            starvation_credit_per_min=st.planned_starvation_credit_per_minute,
+        )
+
+        def candidates(spec: OrderSpec) -> list[str]:
+            ids = list(cand.get(spec.id, []))
+            inc = incumbent.get(spec.id)
+            if inc is not None and inc not in ids:
+                ids.append(inc)
+            return ids
+
+        decisions, unplanned = plan_commitments(
+            states,
+            [self._order_spec(o) for o in orders],
+            fixed,
+            candidates,
+            self._travel_minutes,
+            cfg,
+            now=now,
+            incumbent=incumbent,
+        )
+        by_id = {o.id: o for o in orders}
+        won: list[Order] = []
+        lost = 0
+        for d in decisions:
+            order = by_id[d.order_id]
+            eta = datetime.fromtimestamp(d.delivered_at * 60.0, tz=UTC)
+            if d.commit:
+                loc = positions[d.courier_id]
+                distance = haversine_km(loc[0], loc[1], order.pickup_lat, order.pickup_lon)
+                if self._apply_assignment(session, order, d.courier_id, distance, actor, eta):
+                    won.append(order)
+                else:
+                    lost += 1
+                    session.refresh(order)
+            else:
+                self._set_plan(session, order, d.courier_id, eta)
+        for oid in unplanned:
+            self._set_plan(session, by_id[oid], None, None)
+        return won, lost
+
+    def _set_plan(
+        self, session: Session, order: Order, courier_id: str | None, eta: datetime | None
+    ) -> None:
+        """Write a tentative plan if it changed. ``_set_order`` is an ORM
+        update, so the loaded ``order`` is kept in step for later rounds."""
+        if order.planned_courier_id == courier_id and order.estimated_delivery_at == eta:
+            return
+        self._set_order(
+            session,
+            order.id,
+            DISPATCHABLE_STATES,
+            planned_courier_id=courier_id,
+            estimated_delivery_at=eta,
+        )
+
     def _apply_assignment(
-        self, session: Session, order: Order, courier_id: str, distance: float, actor: str
+        self,
+        session: Session,
+        order: Order,
+        courier_id: str,
+        distance: float,
+        actor: str,
+        estimated_delivery_at: datetime | None = None,
     ) -> bool:
         """Claim order and courier together, or neither (savepoint)."""
         previous = order.status
+        now = self.clock()
+        if estimated_delivery_at is None:
+            estimated_delivery_at = self._estimate_delivery(order, distance, now)
         try:
             with session.begin_nested():
                 ok = self._set_order(
@@ -445,6 +715,9 @@ class DispatchService:
                     courier_id=courier_id,
                     distance_km=distance,
                     eta_minutes=eta_minutes(distance, self.settings.courier_speed_kmh),
+                    assigned_at=now,
+                    estimated_delivery_at=estimated_delivery_at,
+                    planned_courier_id=None,
                 )
                 if not ok:
                     raise _Conflict
@@ -466,6 +739,7 @@ class DispatchService:
         session.refresh(order)
         self._record(session, order, previous, actor=actor)
         assignments_total.inc()
+        assignment_wait_seconds.observe(max(0.0, (now - order.created_at).total_seconds()))
         logger.info(
             "order assigned",
             extra={
@@ -483,14 +757,21 @@ class DispatchService:
         session: Session,
         data: OrderCreate,
         idempotency_key: str | None = None,
+        *,
+        idempotency_scope: str | None = None,
     ) -> tuple[Order, bool]:
         """Create an order and dispatch it in one transaction.
+
+        ``idempotency_scope`` namespaces the key per principal (e.g.
+        ``merchant:m1``); ``None`` is the shared staff namespace.
 
         Returns ``(order, created)``; ``created`` is False when an earlier order
         with the same idempotency key is returned instead. Reusing a key with a
         different body raises :class:`IdempotencyKeyReuseError`: replaying the
         old order would silently drop the new request.
         """
+        if idempotency_key is not None and idempotency_scope is not None:
+            idempotency_key = f"{idempotency_scope}|{idempotency_key}"
         if idempotency_key is not None:
             existing = self._find_by_key(session, idempotency_key)
             if existing is not None:
@@ -498,6 +779,8 @@ class DispatchService:
 
         def attempt() -> Order:
             with transaction(session, dispatch_lock=True):
+                now = self.clock()
+                ready_at, deliver_by = self._resolve_timing(data, now)
                 order = Order(
                     id=self._new_id(),
                     status=OrderStatus.PENDING,
@@ -506,7 +789,11 @@ class DispatchService:
                     dropoff_lat=data.dropoff_lat,
                     dropoff_lon=data.dropoff_lon,
                     idempotency_key=idempotency_key,
-                    created_at=self.clock(),
+                    merchant_id=data.merchant_id,
+                    created_at=now,
+                    ready_at=ready_at,
+                    deliver_by=deliver_by,
+                    priority=1 if data.priority == "high" else 0,
                 )
                 session.add(order)
                 session.flush()
@@ -531,6 +818,29 @@ class DispatchService:
         session.refresh(order)
         return order, True
 
+    def _resolve_timing(
+        self, data: OrderCreate, now: datetime
+    ) -> tuple[datetime | None, datetime | None]:
+        """Absolute ``(ready_at, deliver_by)`` for a new order.
+
+        Relative inputs count from creation. A ``ready_at`` in the past means
+        ready now and is stored as given (it is history, not a plan).
+        """
+        ready_at = data.ready_at
+        if data.prep_minutes is not None:
+            ready_at = now + timedelta(minutes=data.prep_minutes)
+        deliver_by = data.deliver_by
+        if data.deliver_within_minutes is not None:
+            deliver_by = now + timedelta(minutes=data.deliver_within_minutes)
+        if deliver_by is None and self.settings.default_delivery_minutes is not None:
+            start = max(now, ready_at) if ready_at is not None else now
+            deliver_by = start + timedelta(minutes=self.settings.default_delivery_minutes)
+        if deliver_by is not None and deliver_by <= now:
+            raise InvalidTimingError("deliver_by must be in the future")
+        if ready_at is not None and deliver_by is not None and deliver_by <= ready_at:
+            raise InvalidTimingError("deliver_by must be after ready_at")
+        return ready_at, deliver_by
+
     @staticmethod
     def _replay(existing: Order, data: OrderCreate) -> Order:
         stored = (
@@ -538,8 +848,15 @@ class DispatchService:
             existing.pickup_lon,
             existing.dropoff_lat,
             existing.dropoff_lon,
+            existing.merchant_id,
         )
-        requested = (data.pickup_lat, data.pickup_lon, data.dropoff_lat, data.dropoff_lon)
+        requested = (
+            data.pickup_lat,
+            data.pickup_lon,
+            data.dropoff_lat,
+            data.dropoff_lon,
+            data.merchant_id,
+        )
         if stored != requested:
             raise IdempotencyKeyReuseError(existing.id)
         return existing
@@ -563,6 +880,7 @@ class DispatchService:
                 lon=data.lon,
                 status=CourierStatus.AVAILABLE,
                 location_updated_at=now,
+                available_until=data.available_until,
                 created_at=now,
             )
             session.add(courier)
@@ -594,7 +912,13 @@ class DispatchService:
         return bool(assigned)
 
     def advance_order(
-        self, session: Session, order: Order | str, target: OrderStatus, *, actor: str = "api"
+        self,
+        session: Session,
+        order: Order | str,
+        target: OrderStatus,
+        *,
+        actor: str = "api",
+        expected_courier_id: str | None = None,
     ) -> Order:
         """Drive an order to ``target``.
 
@@ -602,9 +926,13 @@ class DispatchService:
         history) and then drain the queue. On delivery the courier's position is
         set to the drop-off point, where it physically is (D36).
 
+        ``expected_courier_id``: only if the order is (still) held by this
+        courier, checked on the locked row (a courier acting on its own order).
+
         Raises:
             InvalidTransitionError: the transition is not allowed from the
                 current (freshly read) state.
+            OrderNotFoundError: ``expected_courier_id`` no longer holds it.
         """
         order_id = order if isinstance(order, str) else order.id
         freed = False
@@ -613,12 +941,24 @@ class DispatchService:
             nonlocal freed
             with transaction(session):
                 current = self._load_order(session, order_id, lock=True)
+                if expected_courier_id is not None and current.courier_id != expected_courier_id:
+                    raise OrderNotFoundError(order_id)
                 previous = current.status
                 assert_transition(previous, target)
-                if not self._set_order(session, order_id, [previous], status=target):
+                now = self.clock()
+                stamps: dict[str, Any] = {}
+                if target == OrderStatus.PICKED_UP:
+                    stamps["picked_up_at"] = now
+                elif target == OrderStatus.DELIVERED:
+                    stamps["delivered_at"] = now
+                elif target == OrderStatus.CANCELLED:
+                    stamps["planned_courier_id"] = None
+                if not self._set_order(session, order_id, [previous], status=target, **stamps):
                     raise ConcurrentUpdateError(order_id)
                 session.refresh(current)
                 self._record(session, current, previous, actor=actor)
+                if target == OrderStatus.DELIVERED:
+                    self._observe_delivery(current, now)
                 if target in TERMINAL_STATES and current.courier_id is not None:
                     values: dict[str, Any] = {
                         "status": CourierStatus.AVAILABLE,
@@ -664,6 +1004,7 @@ class DispatchService:
         lat: float | None = None,
         lon: float | None = None,
         status: CourierStatus | None = None,
+        available_until: datetime | None | _Keep = KEEP,
     ) -> Courier:
         """Update a courier's location and/or availability.
 
@@ -673,7 +1014,10 @@ class DispatchService:
           :class:`CourierBusyError` (someone has to deal with the goods).
         * Location updates for a courier who is (or stays) offline are refused:
           the platform has no business tracking off-shift workers.
-        * Becoming available, or moving while available, drains the queue.
+        * Becoming available, or a move of at least
+          ``location_dispatch_min_move_km`` while available, drains the queue
+          nearby. Smaller moves (GPS pings) don't take the dispatch lock; the
+          sweep covers a courier drifting into a waiting order's range.
         """
         if status is not None and status not in (CourierStatus.AVAILABLE, CourierStatus.OFFLINE):
             raise ValueError("status may only be set to 'available' or 'offline'")
@@ -681,13 +1025,30 @@ class DispatchService:
             raise ValueError("lat and lon must be updated together")
         courier_id = courier if isinstance(courier, str) else courier.id
         requeued = False
+        became_available = False
+        moved_km = 0.0
 
         def attempt() -> Courier:
-            nonlocal requeued
+            nonlocal requeued, became_available, moved_km
             requeued = False
             with transaction(session):
+                # Lock order: the held order before the courier, as
+                # advance_order does (it locks the order, then updates the
+                # courier). The reverse order deadlocked "go offline" against
+                # "cancel its order" (tools/audit/scale FINDINGS 6: 74/100).
+                held = None
+                if status == CourierStatus.OFFLINE:
+                    held = session.scalar(
+                        select(Courier.current_order_id).where(Courier.id == courier_id)
+                    )
+                    if held is not None:
+                        self._load_order(session, held, lock=True)
                 current = self._load_courier(session, courier_id, lock=True)
                 seen_status, seen_order = current.status, current.current_order_id
+                if status == CourierStatus.OFFLINE and seen_order not in (None, held):
+                    raise ConcurrentUpdateError(courier_id)  # took a new order: retry
+                if lat is not None and lon is not None:
+                    moved_km = haversine_km(current.lat, current.lon, lat, lon)
                 final_status = seen_status
                 if status is not None and status != seen_status:
                     if seen_status == CourierStatus.BUSY:
@@ -702,24 +1063,104 @@ class DispatchService:
                     values["current_order_id"] = None
                 if lat is not None:
                     values.update(lat=lat, lon=lon, location_updated_at=self.clock())
+                if not isinstance(available_until, _Keep):
+                    values["available_until"] = available_until
                 guard = [Courier.id == courier_id, Courier.status == seen_status]
                 guard.append(
                     Courier.current_order_id.is_(None)
                     if seen_order is None
                     else Courier.current_order_id == seen_order
                 )
-                result = session.execute(update(Courier).where(*guard).values(**values))
-                if _rowcount(result) != 1:
+                # RETURNING instead of a reload: a location ping is one
+                # transaction (the reload cost a second one, plus a pool
+                # checkout and its pre-ping).
+                updated_row = session.execute(
+                    update(Courier)
+                    .where(*guard)
+                    .values(**values)
+                    .returning(Courier)
+                    .execution_options(synchronize_session="fetch")
+                ).scalar_one_or_none()
+                if updated_row is None:
                     raise ConcurrentUpdateError(courier_id)
-            return self._load_courier(session, courier_id)
+                became_available = (
+                    final_status == CourierStatus.AVAILABLE and seen_status != final_status
+                )
+            return updated_row
 
         updated = self._retry(attempt)
+        min_move = self.settings.location_dispatch_min_move_km
         if requeued:
             self._kick_dispatch(session)  # rare: full pass for the returned order
-        elif updated.status == CourierStatus.AVAILABLE:
+        elif updated.status == CourierStatus.AVAILABLE and (
+            became_available or moved_km >= min_move
+        ):
             self._kick_dispatch(session, near=(updated.lat, updated.lon))
             updated = self._load_courier(session, courier_id)
         return updated
+
+    @staticmethod
+    def _observe_delivery(order: Order, at: datetime) -> None:
+        if order.deliver_by is None:
+            outcome = "no_promise"
+        else:
+            outcome = "on_time" if at <= order.deliver_by else "late"
+        deliveries_total.labels(outcome=outcome).inc()
+        delivery_duration_seconds.observe(max(0.0, (at - order.created_at).total_seconds()))
+
+    def update_timing(
+        self,
+        session: Session,
+        order: Order | str,
+        *,
+        ready_at: datetime | None = None,
+        ready_now: bool = False,
+        deliver_by: datetime | None = None,
+        priority: int | None = None,
+    ) -> Order:
+        """Revise an order's timing before pickup, then re-plan it.
+
+        The new values take effect at the next dispatch pass (immediately for
+        a waiting order). After pickup only ``deliver_by`` may change.
+
+        Raises:
+            InvalidTimingError: the result is inconsistent (deadline not after
+                readiness, or a deadline in the past).
+            InvalidTransitionError: the order is delivered or cancelled.
+        """
+        order_id = order if isinstance(order, str) else order.id
+        now = self.clock()
+
+        def attempt() -> Order:
+            with transaction(session):
+                current = self._load_order(session, order_id, lock=True)
+                if current.status in TERMINAL_STATES:
+                    raise InvalidTransitionError(current.status, current.status)
+                values: dict[str, Any] = {}
+                if ready_now or ready_at is not None:
+                    if current.status == OrderStatus.PICKED_UP:
+                        raise InvalidTimingError("the order has already been picked up")
+                    values["ready_at"] = now if ready_now else ready_at
+                if deliver_by is not None:
+                    if deliver_by <= now:
+                        raise InvalidTimingError("deliver_by must be in the future")
+                    values["deliver_by"] = deliver_by
+                if priority is not None:
+                    values["priority"] = priority
+                ready = values.get("ready_at", current.ready_at)
+                promise = values.get("deliver_by", current.deliver_by)
+                if ready is not None and promise is not None and promise <= ready:
+                    raise InvalidTimingError("deliver_by must be after ready_at")
+                if values and not self._set_order(session, order_id, [current.status], **values):
+                    raise ConcurrentUpdateError(order_id)
+                session.refresh(current)
+            return current
+
+        result = self._retry(attempt)
+        if result.status in DISPATCHABLE_STATES:
+            self._kick_dispatch(session, near=(result.pickup_lat, result.pickup_lon))
+            session.refresh(result)
+        return result
 
     def _unassign_for_offline(self, session: Session, courier: Courier) -> bool:
         order_id = courier.current_order_id
@@ -736,6 +1177,8 @@ class DispatchService:
             courier_id=None,
             distance_km=None,
             eta_minutes=None,
+            assigned_at=None,
+            estimated_delivery_at=None,
         ):
             raise ConcurrentUpdateError(order_id)
         session.refresh(order)
@@ -835,6 +1278,8 @@ class DispatchService:
                 courier_id=None,
                 distance_km=None,
                 eta_minutes=None,
+                assigned_at=None,
+                estimated_delivery_at=None,
             ):
                 session.refresh(order)
                 self._record(
@@ -883,23 +1328,6 @@ class _Conflict(Exception):
     """Internal: a guarded write matched no row."""
 
 
-def event_message(row: OrderEvent) -> dict[str, Any]:
-    """The JSON message for an ``order_events`` row (live and replayed alike)."""
-    payload = row.payload or {}
-    return {
-        "id": row.id,
-        "type": row.type,
-        "order_id": row.order_id,
-        "status": row.to_status,
-        "previous_status": row.from_status,
-        "courier_id": row.courier_id,
-        "eta_minutes": payload.get("eta_minutes"),
-        "actor": row.actor,
-        "reason": row.reason,
-        "occurred_at": row.occurred_at.isoformat(),
-    }
-
-
 def get_order_or_raise(session: Session, order_id: str) -> Order:
     """Fetch an order by id or raise :class:`OrderNotFoundError`."""
     order = session.get(Order, order_id, populate_existing=True)
@@ -914,6 +1342,7 @@ __all__ = [
     "CourierNotFoundError",
     "DispatchError",
     "DispatchService",
+    "InvalidTimingError",
     "InvalidTransitionError",
     "LocationWhileOfflineError",
     "OrderNotFoundError",

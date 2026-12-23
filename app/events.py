@@ -31,13 +31,21 @@ from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import event as sa_event
-from sqlalchemy import text
+from sqlalchemy import insert, text
 from sqlalchemy.orm import Session, sessionmaker
+
+from app.models import OrderEvent
 
 logger = logging.getLogger("events")
 
 NOTIFY_CHANNEL = "dispatch_order_events"
 _PENDING_KEY = "dispatch_pending_events"
+_STAGED_KEY = "dispatch_staged_order_events"
+# session.info key: the authenticated principal of the request (app.auth); it is
+# recorded on the events of the changes that request makes itself.
+PRINCIPAL_KEY = "dispatch_principal"
+# Serialises the drawing of event ids at commit (see stage_order_event).
+EVENT_ORDER_LOCK_KEY = 7_142_003
 # Lets a caller (e.g. a DispatchService built with its own bus) receive the
 # events of a transaction on that bus instead of the process-wide one.
 BUS_OVERRIDE_KEY = "dispatch_bus"
@@ -55,6 +63,10 @@ class Subscription:
     def __init__(self, maxsize: int) -> None:
         self.queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=maxsize)
         self.overflowed = False
+        # While True, events are dropped instead of queued: the subscriber is
+        # replaying from the event log and re-reads them from there afterwards
+        # (ids are commit-ordered, so nothing published meanwhile is missed).
+        self.paused = False
         try:
             self._loop: asyncio.AbstractEventLoop | None = asyncio.get_running_loop()
         except RuntimeError:
@@ -79,7 +91,7 @@ class Subscription:
                 loop.call_soon_threadsafe(self._put, event)
 
     def _put(self, event: dict[str, Any]) -> None:
-        if self.overflowed:
+        if self.overflowed or (self.paused and not is_control(event)):
             return
         try:
             self.queue.put_nowait(event)
@@ -144,7 +156,68 @@ def record_event(session: Session, event: dict[str, Any]) -> None:
     """
     if not session.in_transaction():
         session.begin()
-    session.info.setdefault(_PENDING_KEY, []).append(event)
+    # Tagged with the innermost transaction (savepoint) it was recorded in, so
+    # a savepoint rollback discards exactly the events written inside it.
+    tx = session.get_nested_transaction() or session.get_transaction()
+    session.info.setdefault(_PENDING_KEY, []).append((event, tx))
+
+
+def _pending(session: Session) -> list[dict[str, Any]]:
+    return [ev for ev, _ in session.info.get(_PENDING_KEY, ())]
+
+
+def stage_order_event(session: Session, values: dict[str, Any]) -> None:
+    """Queue an ``order_events`` row to be INSERTed when ``session`` commits.
+
+    Its id is drawn at commit, under ``EVENT_ORDER_LOCK_KEY``, so ids are
+    assigned in commit (= visibility) order. Drawing them mid-transaction (as
+    an ordinary INSERT does) let a later-committing transaction publish a
+    *smaller* id after a client had already seen a larger one: ``?since=``
+    resume and the listener's back-fill then skipped it permanently, and live
+    delivery arrived out of order (tools/audit/events/FINDINGS.md section 1;
+    measured: 19-22% of events missed by an ``id >`` reader under load).
+
+    PostgreSQL makes a transaction visible before releasing its locks, so the
+    next lock holder draws a larger id and becomes visible after every smaller
+    one. The serialisation is cheap because NOTIFY already serialises the
+    commits of notifying transactions. SQLite serialises writers by itself.
+    """
+    if not session.in_transaction():
+        session.begin()
+    tx = session.get_nested_transaction() or session.get_transaction()
+    session.info.setdefault(_STAGED_KEY, []).append((values, tx))
+
+
+def event_message(row: OrderEvent) -> dict[str, Any]:
+    """The JSON message for an ``order_events`` row (live and replayed alike)."""
+    payload = row.payload or {}
+    return {
+        "id": row.id,
+        "type": row.type,
+        "order_id": row.order_id,
+        "status": row.to_status,
+        "previous_status": row.from_status,
+        "courier_id": row.courier_id,
+        "eta_minutes": payload.get("eta_minutes"),
+        "actor": row.actor,
+        "actor_principal": row.actor_principal,
+        "merchant_id": payload.get("merchant_id"),
+        "reason": row.reason,
+        "occurred_at": row.occurred_at.isoformat(),
+    }
+
+
+def _insert_staged(session: Session) -> None:
+    staged = [values for values, _ in session.info.pop(_STAGED_KEY, ())]
+    if not staged:
+        return
+    if session.get_bind().dialect.name == "postgresql":
+        session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": EVENT_ORDER_LOCK_KEY})
+    ids = session.scalars(
+        insert(OrderEvent).returning(OrderEvent.id, sort_by_parameter_order=True), staged
+    ).all()
+    for values, new_id in zip(staged, ids, strict=True):
+        record_event(session, event_message(OrderEvent(id=new_id, **values)))
 
 
 def install_session_hooks(
@@ -160,9 +233,10 @@ def install_session_hooks(
 
     @sa_event.listens_for(factory, "before_commit")
     def _notify_before_commit(session: Session) -> None:
+        _insert_staged(session)
         if transport() != "postgres":
             return
-        for ev in session.info.get(_PENDING_KEY, ()):
+        for ev in _pending(session):
             session.execute(
                 text("SELECT pg_notify(:channel, :payload)"),
                 {"channel": NOTIFY_CHANNEL, "payload": json.dumps(ev, default=str)},
@@ -170,7 +244,8 @@ def install_session_hooks(
 
     @sa_event.listens_for(factory, "after_commit")
     def _publish_after_commit(session: Session) -> None:
-        events = session.info.pop(_PENDING_KEY, [])
+        events = _pending(session)
+        session.info.pop(_PENDING_KEY, None)
         override = session.info.pop(BUS_OVERRIDE_KEY, None)
         if transport() == "postgres":
             return  # delivered by the LISTEN side, in every process
@@ -178,10 +253,32 @@ def install_session_hooks(
         for ev in events:
             target.publish(ev)
 
-    @sa_event.listens_for(factory, "after_rollback")
-    def _discard_after_rollback(session: Session) -> None:
-        session.info.pop(_PENDING_KEY, None)
-        session.info.pop(BUS_OVERRIDE_KEY, None)
+    # Not "after_rollback": SQLAlchemy fires it for savepoint rollbacks too, and
+    # discarding everything there dropped committed events from the live stream
+    # (e.g. an order's "created" event after a lost assignment claim).
+    @sa_event.listens_for(factory, "after_soft_rollback")
+    def _discard_after_rollback(session: Session, previous: Any) -> None:
+        # Savepoints only; the outermost transaction is cleared at its end.
+        if previous.nested:
+            for key in (_PENDING_KEY, _STAGED_KEY):
+                kept = []
+                for ev, tx in session.info.get(key, ()):
+                    t = tx
+                    while t is not None and t is not previous:
+                        t = t.parent
+                    if t is None:  # not recorded inside the rolled-back savepoint
+                        kept.append((ev, tx))
+                session.info[key] = kept
+
+    @sa_event.listens_for(factory, "after_transaction_end")
+    def _clear_at_end(session: Session, transaction: Any) -> None:
+        # Whatever ended the outermost transaction (commit already delivered
+        # its events; rollback or close discards them), nothing may leak into
+        # the next one.
+        if transaction.parent is None and not transaction.nested:
+            session.info.pop(_PENDING_KEY, None)
+            session.info.pop(_STAGED_KEY, None)
+            session.info.pop(BUS_OVERRIDE_KEY, None)
 
 
 # -- PostgreSQL LISTEN side ------------------------------------------------------

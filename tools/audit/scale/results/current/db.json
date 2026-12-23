@@ -1,0 +1,529 @@
+{
+ "orders": 3000000,
+ "couriers": 10000,
+ "queries": {
+  "list page 1 (rows)": {
+   "ms_median": 0.037,
+   "top": "Limit  (cost=0.43..4.49 rows=50 width=748) (actual time=0.003..0.021 rows=50 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=54",
+   "plan": [
+    "Limit  (cost=0.43..4.49 rows=50 width=748) (actual time=0.003..0.021 rows=50 loops=1)",
+    "  Buffers: shared hit=54",
+    "  ->  Index Scan Backward using ix_orders_created_id on orders  (cost=0.43..243861.79 rows=3002993 width=748) (actual time=0.003..0.017 rows=50 loops=1)",
+    "        Buffers: shared hit=54",
+    "Planning:",
+    "  Buffers: shared hit=2",
+    "Planning Time: 0.035 ms",
+    "Execution Time: 0.027 ms"
+   ]
+  },
+  "list total: count(*) all orders": {
+   "ms_median": 116.988,
+   "top": "Finalize Aggregate  (cost=41112.20..41112.21 rows=1 width=8) (actual time=115.052..116.961 rows=1 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=2358",
+   "plan": [
+    "Finalize Aggregate  (cost=41112.20..41112.21 rows=1 width=8) (actual time=115.052..116.961 rows=1 loops=1)",
+    "  Buffers: shared hit=2358",
+    "  ->  Gather  (cost=41111.98..41112.19 rows=2 width=8) (actual time=114.887..116.951 rows=3 loops=1)",
+    "        Workers Planned: 2",
+    "        Workers Launched: 2",
+    "        Buffers: shared hit=2358",
+    "        ->  Partial Aggregate  (cost=40111.98..40111.99 rows=1 width=8) (actual time=112.262..112.263 rows=1 loops=3)",
+    "              Buffers: shared hit=2358",
+    "              ->  Parallel Index Only Scan using orders_idempotency_key_key on orders  (cost=0.43..36983.87 rows=1251247 width=0) (actual time=0.042..70.067 rows=1001000 loops=3)",
+    "                    Heap Fetches: 0",
+    "                    Buffers: shared hit=2358",
+    "Planning:"
+   ]
+  },
+  "list total: count(*) status=delivered": {
+   "ms_median": 193.095,
+   "top": "Finalize Aggregate  (cost=62501.77..62501.78 rows=1 width=8) (actual time=178.208..179.852 rows=1 loops=1)",
+   "seq_scan": true,
+   "buffers": "Buffers: shared hit=2134 read=40754",
+   "plan": [
+    "Finalize Aggregate  (cost=62501.77..62501.78 rows=1 width=8) (actual time=178.208..179.852 rows=1 loops=1)",
+    "  Buffers: shared hit=2134 read=40754",
+    "  ->  Gather  (cost=62501.55..62501.76 rows=2 width=8) (actual time=178.119..179.848 rows=3 loops=1)",
+    "        Workers Planned: 2",
+    "        Workers Launched: 2",
+    "        Buffers: shared hit=2134 read=40754",
+    "        ->  Partial Aggregate  (cost=61501.55..61501.56 rows=1 width=8) (actual time=176.101..176.102 rows=1 loops=3)",
+    "              Buffers: shared hit=2134 read=40754",
+    "              ->  Parallel Seq Scan on orders  (cost=0.00..58528.59 rows=1189185 width=0) (actual time=0.090..134.347 rows=950000 loops=3)",
+    "                    Filter: ((status)::text = 'delivered'::text)",
+    "                    Rows Removed by Filter: 51000",
+    "                    Buffers: shared hit=2134 read=40754"
+   ]
+  },
+  "list total: count(*) status=assigned": {
+   "ms_median": 0.372,
+   "top": "Aggregate  (cost=142.49..142.50 rows=1 width=8) (actual time=0.358..0.358 rows=1 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=27",
+   "plan": [
+    "Aggregate  (cost=142.49..142.50 rows=1 width=8) (actual time=0.358..0.358 rows=1 loops=1)",
+    "  Buffers: shared hit=27",
+    "  ->  Index Only Scan using ix_orders_status_created on orders  (cost=0.43..135.23 rows=2903 width=0) (actual time=0.011..0.262 rows=3000 loops=1)",
+    "        Index Cond: (status = 'assigned'::text)",
+    "        Heap Fetches: 0",
+    "        Buffers: shared hit=27",
+    "Planning:",
+    "  Buffers: shared hit=2",
+    "Planning Time: 0.047 ms",
+    "Execution Time: 0.366 ms"
+   ]
+  },
+  "list offset 10,000": {
+   "ms_median": 2.214,
+   "top": "Limit  (cost=812.49..816.55 rows=50 width=748) (actual time=2.485..2.499 rows=50 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=3409",
+   "plan": [
+    "Limit  (cost=812.49..816.55 rows=50 width=748) (actual time=2.485..2.499 rows=50 loops=1)",
+    "  Buffers: shared hit=3409",
+    "  ->  Index Scan Backward using ix_orders_created_id on orders  (cost=0.43..243861.79 rows=3002993 width=748) (actual time=0.009..2.206 rows=10050 loops=1)",
+    "        Buffers: shared hit=3409",
+    "Planning:",
+    "  Buffers: shared hit=2",
+    "Planning Time: 0.102 ms",
+    "Execution Time: 2.518 ms"
+   ]
+  },
+  "list offset 100,000": {
+   "ms_median": 14.697,
+   "top": "Limit  (cost=8121.04..8125.10 rows=50 width=748) (actual time=14.095..14.104 rows=50 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=6288",
+   "plan": [
+    "Limit  (cost=8121.04..8125.10 rows=50 width=748) (actual time=14.095..14.104 rows=50 loops=1)",
+    "  Buffers: shared hit=6288",
+    "  ->  Index Scan Backward using ix_orders_created_id on orders  (cost=0.43..243861.79 rows=3002993 width=748) (actual time=0.007..11.750 rows=100050 loops=1)",
+    "        Buffers: shared hit=6288",
+    "Planning:",
+    "  Buffers: shared hit=2",
+    "Planning Time: 0.065 ms",
+    "Execution Time: 14.117 ms"
+   ]
+  },
+  "list offset 1,000,000": {
+   "ms_median": 191.855,
+   "top": "Limit  (cost=81206.53..81210.59 rows=50 width=748) (actual time=173.658..173.665 rows=50 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=12868 read=22205",
+   "plan": [
+    "Limit  (cost=81206.53..81210.59 rows=50 width=748) (actual time=173.658..173.665 rows=50 loops=1)",
+    "  Buffers: shared hit=12868 read=22205",
+    "  ->  Index Scan Backward using ix_orders_created_id on orders  (cost=0.43..243861.79 rows=3002993 width=748) (actual time=0.020..148.800 rows=1000050 loops=1)",
+    "        Buffers: shared hit=12868 read=22205",
+    "Planning:",
+    "  Buffers: shared read=2",
+    "Planning Time: 0.081 ms",
+    "Execution Time: 173.681 ms"
+   ]
+  },
+  "keyset page after row 1,000,000": {
+   "ms_median": 0.037,
+   "top": "Limit  (cost=0.43..5.24 rows=50 width=748) (actual time=0.012..0.023 rows=50 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=4",
+   "plan": [
+    "Limit  (cost=0.43..5.24 rows=50 width=748) (actual time=0.012..0.023 rows=50 loops=1)",
+    "  Buffers: shared hit=4",
+    "  ->  Index Scan Backward using ix_orders_created_id on orders  (cost=0.43..193536.93 rows=2011651 width=748) (actual time=0.011..0.019 rows=50 loops=1)",
+    "        Index Cond: (ROW(created_at, (id)::text) < ROW('2026-10-23 06:32:09.747268+00'::timestamp with time zone, 'h2003000'::text))",
+    "        Buffers: shared hit=4",
+    "Planning:",
+    "  Buffers: shared hit=2",
+    "Planning Time: 0.090 ms",
+    "Execution Time: 0.037 ms"
+   ]
+  },
+  "list by courier (page 1)": {
+   "ms_median": 0.046,
+   "top": "Limit  (cost=0.43..202.61 rows=50 width=748) (actual time=0.013..0.035 rows=50 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=53",
+   "plan": [
+    "Limit  (cost=0.43..202.61 rows=50 width=748) (actual time=0.013..0.035 rows=50 loops=1)",
+    "  Buffers: shared hit=53",
+    "  ->  Index Scan Backward using ix_orders_courier_created on orders  (cost=0.43..1213.49 rows=300 width=748) (actual time=0.012..0.032 rows=50 loops=1)",
+    "        Index Cond: ((courier_id)::text = 'c77'::text)",
+    "        Buffers: shared hit=53",
+    "Planning:",
+    "  Buffers: shared hit=2",
+    "Planning Time: 0.077 ms",
+    "Execution Time: 0.045 ms"
+   ]
+  },
+  "list by courier: count(*)": {
+   "ms_median": 0.049,
+   "top": "Aggregate  (cost=18.43..18.44 rows=1 width=8) (actual time=0.041..0.041 rows=1 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=7",
+   "plan": [
+    "Aggregate  (cost=18.43..18.44 rows=1 width=8) (actual time=0.041..0.041 rows=1 loops=1)",
+    "  Buffers: shared hit=7",
+    "  ->  Index Only Scan using ix_orders_courier_created on orders  (cost=0.43..17.68 rows=300 width=0) (actual time=0.008..0.030 rows=300 loops=1)",
+    "        Index Cond: (courier_id = 'c77'::text)",
+    "        Heap Fetches: 0",
+    "        Buffers: shared hit=7",
+    "Planning:",
+    "  Buffers: shared hit=2",
+    "Planning Time: 0.030 ms",
+    "Execution Time: 0.048 ms"
+   ]
+  },
+  "list by status=delivered, offset 100,000": {
+   "ms_median": 18.0,
+   "top": "Limit  (cost=8457.89..8462.12 rows=50 width=748) (actual time=17.972..17.983 rows=50 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=2938",
+   "plan": [
+    "Limit  (cost=8457.89..8462.12 rows=50 width=748) (actual time=17.972..17.983 rows=50 loops=1)",
+    "  Buffers: shared hit=2938",
+    "  ->  Index Scan Backward using ix_orders_status_created on orders  (cost=0.43..241380.16 rows=2854045 width=748) (actual time=0.015..14.968 rows=100050 loops=1)",
+    "        Index Cond: ((status)::text = 'delivered'::text)",
+    "        Buffers: shared hit=2938",
+    "Planning:",
+    "  Buffers: shared hit=2",
+    "Planning Time: 0.112 ms",
+    "Execution Time: 18.000 ms"
+   ]
+  },
+  "ws replay: since max-100 (500)": {
+   "ms_median": 0.029,
+   "top": "Limit  (cost=0.43..11.23 rows=103 width=759) (actual time=0.005..0.019 rows=100 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=5",
+   "plan": [
+    "Limit  (cost=0.43..11.23 rows=103 width=759) (actual time=0.005..0.019 rows=100 loops=1)",
+    "  Buffers: shared hit=5",
+    "  ->  Index Scan using order_events_pkey on order_events  (cost=0.43..11.23 rows=103 width=759) (actual time=0.005..0.014 rows=100 loops=1)",
+    "        Index Cond: (id > 3002900)",
+    "        Buffers: shared hit=5",
+    "Planning:",
+    "  Buffers: shared hit=4",
+    "Planning Time: 0.055 ms",
+    "Execution Time: 0.028 ms"
+   ]
+  },
+  "ws replay: since max-1,000,000 (500)": {
+   "ms_median": 0.162,
+   "top": "Limit  (cost=0.43..21.33 rows=500 width=759) (actual time=0.014..0.138 rows=500 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=13",
+   "plan": [
+    "Limit  (cost=0.43..21.33 rows=500 width=759) (actual time=0.014..0.138 rows=500 loops=1)",
+    "  Buffers: shared hit=13",
+    "  ->  Index Scan using order_events_pkey on order_events  (cost=0.43..42085.64 rows=1006698 width=759) (actual time=0.013..0.103 rows=500 loops=1)",
+    "        Index Cond: (id > 2003000)",
+    "        Buffers: shared hit=13",
+    "Planning Time: 0.053 ms",
+    "Execution Time: 0.162 ms"
+   ]
+  },
+  "order history (events of one order)": {
+   "ms_median": 0.028,
+   "top": "Sort  (cost=8.46..8.46 rows=1 width=759) (actual time=0.015..0.016 rows=1 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=4",
+   "plan": [
+    "Sort  (cost=8.46..8.46 rows=1 width=759) (actual time=0.015..0.016 rows=1 loops=1)",
+    "  Sort Key: id",
+    "  Sort Method: quicksort  Memory: 25kB",
+    "  Buffers: shared hit=4",
+    "  ->  Index Scan using ix_order_events_order_id on order_events  (cost=0.43..8.45 rows=1 width=759) (actual time=0.013..0.013 rows=1 loops=1)",
+    "        Index Cond: ((order_id)::text = 'h12345'::text)",
+    "        Buffers: shared hit=4",
+    "Planning Time: 0.041 ms",
+    "Execution Time: 0.025 ms"
+   ]
+  },
+  "metrics: active orders by status": {
+   "ms_median": 0.471,
+   "top": "GroupAggregate  (cost=0.43..163.07 rows=3 width=17) (actual time=0.459..0.460 rows=1 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=36",
+   "plan": [
+    "GroupAggregate  (cost=0.43..163.07 rows=3 width=17) (actual time=0.459..0.460 rows=1 loops=1)",
+    "  Group Key: status",
+    "  Buffers: shared hit=36",
+    "  ->  Index Only Scan using ix_orders_status_created on orders  (cost=0.43..148.53 rows=2903 width=9) (actual time=0.015..0.288 rows=3000 loops=1)",
+    "        Index Cond: (status = ANY ('{pending,queued,assigned,picked_up}'::text[]))",
+    "        Heap Fetches: 0",
+    "        Buffers: shared hit=36",
+    "Planning:",
+    "  Buffers: shared hit=2",
+    "Planning Time: 0.075 ms",
+    "Execution Time: 0.469 ms"
+   ]
+  }
+ },
+ "service_ms": {
+  "create_order": 20.71894999971846,
+  "location update (available courier)": 13.346599999749742,
+  "sweep": 13.839799999914248
+ },
+ "hot_path_statements": [
+  {
+   "ms_median": 0.021,
+   "top": "Result  (cost=0.00..0.01 rows=1 width=4) (actual time=0.018..0.018 rows=1 loops=1)",
+   "seq_scan": false,
+   "buffers": "",
+   "plan": [
+    "Result  (cost=0.00..0.01 rows=1 width=4) (actual time=0.018..0.018 rows=1 loops=1)",
+    "Planning Time: 0.008 ms",
+    "Execution Time: 0.021 ms"
+   ],
+   "op": "create_order",
+   "sql": "SELECT pg_advisory_xact_lock(%(k)s)"
+  },
+  {
+   "ms_median": 0.009,
+   "top": "Limit  (cost=0.14..8.16 rows=1 width=748) (actual time=0.003..0.004 rows=0 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=1",
+   "plan": [
+    "Limit  (cost=0.14..8.16 rows=1 width=748) (actual time=0.003..0.004 rows=0 loops=1)",
+    "  Buffers: shared hit=1",
+    "  ->  Index Scan using ix_orders_dispatchable_created on orders  (cost=0.14..8.16 rows=1 width=748) (actual time=0.003..0.003 rows=0 loops=1)",
+    "        Index Cond: ((id)::text = '706dd40b-133c-4566-996c-aee0aef8c9f0'::text)",
+    "        Buffers: shared hit=1",
+    "Planning Time: 0.081 ms",
+    "Execution Time: 0.009 ms"
+   ],
+   "op": "create_order",
+   "sql": "SELECT orders.id, orders.status, orders.pickup_lat, orders.pickup_lon, orders.dropoff_lat, orders.dropoff_lon, orders.courier_id, orders.distance_km, orders.eta"
+  },
+  {
+   "ms_median": 0.057,
+   "top": "Limit  (cost=36.29..36.31 rows=9 width=29) (actual time=0.044..0.045 rows=11 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=15",
+   "plan": [
+    "Limit  (cost=36.29..36.31 rows=9 width=29) (actual time=0.044..0.045 rows=11 loops=1)",
+    "  Buffers: shared hit=15",
+    "  ->  Sort  (cost=36.29..36.31 rows=9 width=29) (actual time=0.043..0.044 rows=11 loops=1)",
+    "        Sort Key: ((((lat - '52.45842329704427'::double precision) * (lat - '52.45842329704427'::double precision)) + ((((lon - '13.20228169872959'::double precision) * '0.6093369658168838'::double precision) * (lon - '13.20228169872959'::double precision)) * '0.6093369658168838'::double precision))), id",
+    "        Sort Method: quicksort  Memory: 25kB",
+    "        Buffers: shared hit=15",
+    "        ->  Bitmap Heap Scan on couriers  (cost=6.64..36.15 rows=9 width=29) (actual time=0.020..0.037 rows=11 loops=1)",
+    "              Recheck Cond: ((lat >= '52.44718178438632'::double precision) AND (lat <= '52.469664809702216'::double precision) AND (lon >= '13.183832936733225'::double precision) AND (lon <= '13.220730460725957'::double precision) AND ((status)::text = 'available'::text))",
+    "              Heap Blocks: exact=12",
+    "              Buffers: shared hit=15",
+    "              ->  Bitmap Index Scan on ix_couriers_available_lat_lon  (cost=0.00..6.64 rows=9 width=0) (actual time=0.015..0.015 rows=12 loops=1)",
+    "                    Index Cond: ((lat >= '52.44718178438632'::double precision) AND (lat <= '52.469664809702216'::double precision) AND (lon >= '13.183832936733225'::double precision) AND (lon <= '13.220730460725957'::double precision))"
+   ],
+   "op": "create_order",
+   "sql": "SELECT couriers.id, couriers.lat, couriers.lon, (couriers.lat - %(lat_1)s) * (couriers.lat - %(lat_1)s) + (couriers.lon - %(lon_1)s) * %(param_1)s * (couriers.l"
+  },
+  {
+   "ms_median": 0.005,
+   "top": "Result  (cost=0.00..0.01 rows=1 width=4) (actual time=0.001..0.001 rows=1 loops=1)",
+   "seq_scan": false,
+   "buffers": "",
+   "plan": [
+    "Result  (cost=0.00..0.01 rows=1 width=4) (actual time=0.001..0.001 rows=1 loops=1)",
+    "Planning Time: 0.007 ms",
+    "Execution Time: 0.005 ms"
+   ],
+   "op": "create_order",
+   "sql": "SELECT pg_notify(%(channel)s, %(payload)s)"
+  },
+  {
+   "ms_median": 0.017,
+   "top": "Index Scan using orders_pkey on orders  (cost=0.43..8.45 rows=1 width=748) (actual time=0.011..0.012 rows=1 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=4",
+   "plan": [
+    "Index Scan using orders_pkey on orders  (cost=0.43..8.45 rows=1 width=748) (actual time=0.011..0.012 rows=1 loops=1)",
+    "  Index Cond: ((id)::text = '706dd40b-133c-4566-996c-aee0aef8c9f0'::text)",
+    "  Buffers: shared hit=4",
+    "Planning Time: 0.047 ms",
+    "Execution Time: 0.017 ms"
+   ],
+   "op": "create_order",
+   "sql": "SELECT orders.id, orders.status, orders.pickup_lat, orders.pickup_lon, orders.dropoff_lat, orders.dropoff_lon, orders.courier_id, orders.distance_km, orders.eta"
+  },
+  {
+   "ms_median": 0.022,
+   "top": "LockRows  (cost=0.29..8.31 rows=1 width=75) (actual time=0.013..0.014 rows=1 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=4",
+   "plan": [
+    "LockRows  (cost=0.29..8.31 rows=1 width=75) (actual time=0.013..0.014 rows=1 loops=1)",
+    "  Buffers: shared hit=4",
+    "  ->  Index Scan using couriers_pkey on couriers  (cost=0.29..8.30 rows=1 width=75) (actual time=0.009..0.009 rows=1 loops=1)",
+    "        Index Cond: ((id)::text = 'c7251'::text)",
+    "        Buffers: shared hit=3",
+    "Planning Time: 0.028 ms",
+    "Execution Time: 0.022 ms"
+   ],
+   "op": "location update (available courier)",
+   "sql": "SELECT couriers.id, couriers.name, couriers.lat, couriers.lon, couriers.status, couriers.current_order_id, couriers.location_updated_at, couriers.created_at, co"
+  },
+  {
+   "ms_median": 0.013,
+   "top": "Index Scan using couriers_pkey on couriers  (cost=0.29..8.30 rows=1 width=69) (actual time=0.007..0.007 rows=1 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=3",
+   "plan": [
+    "Index Scan using couriers_pkey on couriers  (cost=0.29..8.30 rows=1 width=69) (actual time=0.007..0.007 rows=1 loops=1)",
+    "  Index Cond: ((id)::text = 'c7251'::text)",
+    "  Buffers: shared hit=3",
+    "Planning Time: 0.045 ms",
+    "Execution Time: 0.013 ms"
+   ],
+   "op": "location update (available courier)",
+   "sql": "SELECT couriers.id, couriers.name, couriers.lat, couriers.lon, couriers.status, couriers.current_order_id, couriers.location_updated_at, couriers.created_at, co"
+  },
+  {
+   "ms_median": 0.014,
+   "top": "Limit  (cost=0.14..8.16 rows=1 width=748) (actual time=0.005..0.005 rows=0 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=1",
+   "plan": [
+    "Limit  (cost=0.14..8.16 rows=1 width=748) (actual time=0.005..0.005 rows=0 loops=1)",
+    "  Buffers: shared hit=1",
+    "  ->  Index Scan using ix_orders_dispatchable_created on orders  (cost=0.14..8.16 rows=1 width=748) (actual time=0.005..0.005 rows=0 loops=1)",
+    "        Filter: ((pickup_lat >= '52.30161567483196'::double precision) AND (pickup_lat <= '52.48147987735904'::double precision) AND (pickup_lon >= '13.457640708627576'::double precision) AND (pickup_lon <= '13.752373449923109'::double precision))",
+    "        Buffers: shared hit=1",
+    "Planning Time: 0.131 ms",
+    "Execution Time: 0.014 ms"
+   ],
+   "op": "location update (available courier)",
+   "sql": "SELECT orders.id, orders.status, orders.pickup_lat, orders.pickup_lon, orders.dropoff_lat, orders.dropoff_lon, orders.courier_id, orders.distance_km, orders.eta"
+  },
+  {
+   "ms_median": 4.604,
+   "top": "Hash Right Anti Join  (cost=309.67..6475.57 rows=3022 width=10) (actual time=4.575..4.577 rows=0 loops=1)",
+   "seq_scan": true,
+   "buffers": "Buffers: shared hit=3081",
+   "plan": [
+    "Hash Right Anti Join  (cost=309.67..6475.57 rows=3022 width=10) (actual time=4.575..4.577 rows=0 loops=1)",
+    "  Hash Cond: (((orders.id)::text = (couriers.current_order_id)::text) AND ((orders.courier_id)::text = (couriers.id)::text))",
+    "  Buffers: shared hit=3081",
+    "  ->  Index Scan using ix_orders_status_created on orders  (cost=0.43..6151.08 rows=2903 width=13) (actual time=0.046..1.362 rows=3032 loops=1)",
+    "        Index Cond: ((status)::text = ANY ('{assigned,picked_up}'::text[]))",
+    "        Buffers: shared hit=2943",
+    "  ->  Hash  (cost=263.91..263.91 rows=3022 width=10) (actual time=1.899..1.900 rows=3032 loops=1)",
+    "        Buckets: 4096  Batches: 1  Memory Usage: 163kB",
+    "        Buffers: shared hit=138",
+    "        ->  Seq Scan on couriers  (cost=0.00..263.91 rows=3022 width=10) (actual time=0.012..1.445 rows=3032 loops=1)",
+    "              Filter: ((status)::text = 'busy'::text)",
+    "              Rows Removed by Filter: 6968"
+   ],
+   "op": "sweep",
+   "sql": "SELECT couriers.id, couriers.current_order_id FROM couriers WHERE couriers.status = %(status_1)s::VARCHAR AND NOT (EXISTS (SELECT * FROM orders WHERE orders.id "
+  },
+  {
+   "ms_median": 3.67,
+   "top": "Hash Anti Join  (cost=309.67..6504.60 rows=2903 width=748) (actual time=3.641..3.643 rows=0 loops=1)",
+   "seq_scan": true,
+   "buffers": "Buffers: shared hit=3081",
+   "plan": [
+    "Hash Anti Join  (cost=309.67..6504.60 rows=2903 width=748) (actual time=3.641..3.643 rows=0 loops=1)",
+    "  Hash Cond: (((orders.courier_id)::text = (couriers.id)::text) AND ((orders.id)::text = (couriers.current_order_id)::text))",
+    "  Buffers: shared hit=3081",
+    "  ->  Index Scan using ix_orders_status_created on orders  (cost=0.43..6151.08 rows=2903 width=748) (actual time=0.024..1.116 rows=3032 loops=1)",
+    "        Index Cond: ((status)::text = ANY ('{assigned,picked_up}'::text[]))",
+    "        Buffers: shared hit=2943",
+    "  ->  Hash  (cost=263.91..263.91 rows=3022 width=10) (actual time=1.578..1.579 rows=3032 loops=1)",
+    "        Buckets: 4096  Batches: 1  Memory Usage: 163kB",
+    "        Buffers: shared hit=138",
+    "        ->  Seq Scan on couriers  (cost=0.00..263.91 rows=3022 width=10) (actual time=0.010..1.164 rows=3032 loops=1)",
+    "              Filter: ((status)::text = 'busy'::text)",
+    "              Rows Removed by Filter: 6968"
+   ],
+   "op": "sweep",
+   "sql": "SELECT orders.id, orders.status, orders.pickup_lat, orders.pickup_lon, orders.dropoff_lat, orders.dropoff_lon, orders.courier_id, orders.distance_km, orders.eta"
+  },
+  {
+   "ms_median": 0.017,
+   "top": "Aggregate  (cost=8.16..8.17 rows=1 width=8) (actual time=0.004..0.005 rows=1 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=1",
+   "plan": [
+    "Aggregate  (cost=8.16..8.17 rows=1 width=8) (actual time=0.004..0.005 rows=1 loops=1)",
+    "  Buffers: shared hit=1",
+    "  ->  Index Scan using ix_orders_dispatchable_created on orders  (cost=0.14..8.16 rows=1 width=0) (actual time=0.003..0.003 rows=0 loops=1)",
+    "        Index Cond: (created_at < '2026-12-22 02:15:08.637056+00'::timestamp with time zone)",
+    "        Filter: ((status)::text = 'pending'::text)",
+    "        Buffers: shared hit=1",
+    "Planning:",
+    "  Buffers: shared hit=5",
+    "Planning Time: 0.132 ms",
+    "Execution Time: 0.017 ms"
+   ],
+   "op": "sweep",
+   "sql": "SELECT count(*) AS count_1 FROM orders WHERE orders.status = %(status_1)s::VARCHAR AND orders.created_at < %(created_at_1)s::TIMESTAMP WITH TIME ZONE"
+  },
+  {
+   "ms_median": 0.017,
+   "top": "Limit  (cost=0.14..8.15 rows=1 width=748) (actual time=0.006..0.006 rows=0 loops=1)",
+   "seq_scan": false,
+   "buffers": "Buffers: shared hit=1",
+   "plan": [
+    "Limit  (cost=0.14..8.15 rows=1 width=748) (actual time=0.006..0.006 rows=0 loops=1)",
+    "  Buffers: shared hit=1",
+    "  ->  Index Scan using ix_orders_dispatchable_created on orders  (cost=0.14..8.15 rows=1 width=748) (actual time=0.005..0.005 rows=0 loops=1)",
+    "        Buffers: shared hit=1",
+    "Planning Time: 0.160 ms",
+    "Execution Time: 0.017 ms"
+   ],
+   "op": "sweep",
+   "sql": "SELECT orders.id, orders.status, orders.pickup_lat, orders.pickup_lon, orders.dropoff_lat, orders.dropoff_lon, orders.courier_id, orders.distance_km, orders.eta"
+  }
+ ],
+ "sizes_mb": {
+  "orders": 335.1,
+  "order_events": 312.8,
+  "ix_orders_merchant_created": 240.3,
+  "ix_orders_courier_created": 199.3,
+  "ix_orders_created_id": 193.0,
+  "ix_orders_status_created": 166.3,
+  "ix_order_events_order_id": 140.9,
+  "orders_pkey": 140.9,
+  "order_events_pkey": 64.3,
+  "orders_idempotency_key_key": 18.5,
+  "couriers": 1.1,
+  "ix_couriers_status_created": 0.7,
+  "couriers_pkey": 0.4,
+  "ix_couriers_available_lat_lon": 0.1,
+  "uq_orders_active_courier": 0.1,
+  "ix_orders_dispatchable_pickup": 0.0,
+  "ix_orders_dispatchable_created": 0.0,
+  "ix_audit_log_occurred": 0.0,
+  "audit_log_pkey": 0.0,
+  "ix_api_keys_role_subject": 0.0,
+  "api_keys_pkey": 0.0,
+  "api_keys": 0.0,
+  "audit_log": 0.0
+ },
+ "hot_updates": {
+  "pings": 5000,
+  "service_updates_per_s_single_thread": 64.28982125285133,
+  "tables": {
+   "couriers": {
+    "upd": 5051,
+    "hot_upd": 0,
+    "dead": 73
+   },
+   "scale_hot_probe": {
+    "upd": 4956,
+    "hot_upd": 4956,
+    "dead": 152
+   }
+  },
+  "index_growth_kb": {
+   "scale_hot_probe_pkey": 0,
+   "scale_hot_probe_status_created_at_id_idx": 0,
+   "couriers_pkey": 0,
+   "ix_couriers_status_created": 16,
+   "ix_couriers_available_lat_lon": 160
+  }
+ }
+}

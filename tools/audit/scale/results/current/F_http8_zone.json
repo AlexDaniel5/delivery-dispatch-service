@@ -1,0 +1,1170 @@
+{
+ "title": "mode=http workers=8 threads=32 couriers=2000 cities=4 lock=zone kick=always events=postgres release_conn=True base orders/s=5.0 ping every 7.5s",
+ "args": {
+  "cmd": "load",
+  "mode": "http",
+  "threads": 32,
+  "workers": 8,
+  "pool_size": 4,
+  "max_overflow": 2,
+  "threadpool": 0,
+  "client_conns": 256,
+  "couriers": 2000,
+  "cities": 4,
+  "city_km": 30.0,
+  "orders_per_s": 5.0,
+  "ping_interval": 7.5,
+  "utilization": 0.6,
+  "steps": "0.5,1,2,4",
+  "step_s": 30.0,
+  "history": 100000,
+  "sweep_interval": 10.0,
+  "lock": "zone",
+  "zone_km": 20.0,
+  "kick": "always",
+  "release_conn": true,
+  "events": "postgres",
+  "seed": 1,
+  "json": "/tmp/claude-1000/s/524240135651/scratchpad/scale/v2/F_http8_zone.json"
+ },
+ "steps": [
+  {
+   "multiplier": 0.5,
+   "seconds": 30.0,
+   "offered_per_s": {
+    "create": 2.6666666666666665,
+    "ping": 133.3,
+    "deliver": 1.6666666666666667,
+    "pickup": 1.6333333333333333
+   },
+   "completed_per_s": {
+    "ping": 133.3,
+    "create": 2.6666666666666665,
+    "pickup": 1.6333333333333333,
+    "deliver": 1.6666666666666667
+   },
+   "latency_ms": {
+    "ping": {
+     "p50": 17.755208840089978,
+     "p95": 192.37246674582502,
+     "p99": 374.8795155167708,
+     "max": 812.3098079995543,
+     "n": 3999
+    },
+    "create": {
+     "p50": 31.45443552795866,
+     "p95": 281.65252856256257,
+     "p99": 660.8750089999376,
+     "max": 660.8750089999376,
+     "n": 80
+    },
+    "pickup": {
+     "p50": 19.530729724098975,
+     "p95": 192.37246674582502,
+     "p99": 438.9004555850988,
+     "max": 438.9004555850988,
+     "n": 49
+    },
+    "deliver": {
+     "p50": 38.05986698882998,
+     "p95": 412.367467068448,
+     "p99": 603.7472085349149,
+     "max": 630.6414731225232,
+     "n": 50
+    }
+   },
+   "service_ms": {
+    "ping": {
+     "p50": 17.755208840089978,
+     "p95": 192.37246674582502,
+     "p99": 374.8795155167708
+    },
+    "create": {
+     "p50": 28.594941389053318,
+     "p95": 281.65252856256257,
+     "p99": 446.6399060002004
+    },
+    "pickup": {
+     "p50": 19.530729724098975,
+     "p95": 192.37246674582502,
+     "p99": 374.6898049994343
+    },
+    "deliver": {
+     "p50": 38.05986698882998,
+     "p95": 412.367467068448,
+     "p99": 603.7472085349149
+    }
+   },
+   "codes": {
+    "ping:ok": 3999,
+    "create:ok": 80,
+    "pickup:ok": 49,
+    "deliver:ok": 50
+   },
+   "queued_wait_ms": {
+    "n": 0,
+    "p50": NaN,
+    "max": 0.0
+   },
+   "backlog_max": 63,
+   "lock_busy_fraction": 0.3411224513412802,
+   "lock_hold": {
+    "location/kick": {
+     "n": 1572,
+     "mean_ms": 4.12131700318299,
+     "p50": 1.9828690145133865,
+     "p99": 25.995401262775744,
+     "share": 0.6342030039425086
+    },
+    "advance:delivered/kick": {
+     "n": 50,
+     "mean_ms": 5.470946020177507,
+     "p50": 2.1811559159647254,
+     "p99": 28.422701001545647,
+     "share": 0.026777631844959175
+    },
+    "create_order": {
+     "n": 80,
+     "mean_ms": 41.253533950043675,
+     "p50": 19.530729724098975,
+     "p99": 187.55670200152963,
+     "share": 0.3230657192649698
+    },
+    "sweep": {
+     "n": 16,
+     "mean_ms": 10.185918750039491,
+     "p50": 9.111229557173779,
+     "p99": 17.755208840089978,
+     "share": 0.015953644947562445
+    }
+   },
+   "lock_wait": {
+    "location/kick": {
+     "n": 1572,
+     "mean_ms": 12.95287398093845,
+     "p50": 3.5127734142203515,
+     "p99": 119.44816657197097
+    },
+    "advance:delivered/kick": {
+     "n": 50,
+     "mean_ms": 19.12963211987517,
+     "p50": 4.675501414327289,
+     "p99": 281.65252856256257
+    },
+    "create_order": {
+     "n": 80,
+     "mean_ms": 15.341445124931852,
+     "p50": 3.864050755642387,
+     "p99": 168.29090299870586
+    },
+    "sweep": {
+     "n": 16,
+     "mean_ms": 37.83165018762702,
+     "p50": 28.594941389053318,
+     "p99": 81.5847049873444
+    }
+   },
+   "txn": {
+    "location": {
+     "n": 3999,
+     "mean_ms": 11.263343735177493,
+     "p50": 5.143051555760017,
+     "p99": 61.295796384180605
+    },
+    "advance:delivered": {
+     "n": 50,
+     "mean_ms": 38.907728280137235,
+     "p50": 12.1270465405983,
+     "p99": 249.24470299993118
+    },
+    "advance:picked_up": {
+     "n": 49,
+     "mean_ms": 23.531922592007263,
+     "p50": 11.024587764180273,
+     "p99": 131.39298322916807
+    }
+   },
+   "calls": {
+    "location": {
+     "n": 3999,
+     "mean_ms": 27.35017001627433,
+     "p50": 12.1270465405983,
+     "p99": 174.88406067802273
+    },
+    "advance:delivered": {
+     "n": 50,
+     "mean_ms": 82.40087856000173,
+     "p50": 28.594941389053318,
+     "p99": 534.4967059991177
+    },
+    "create_order": {
+     "n": 80,
+     "mean_ms": 62.82411162490007,
+     "p50": 25.995401262775744,
+     "p99": 374.8795155167708
+    },
+    "advance:picked_up": {
+     "n": 49,
+     "mean_ms": 25.59611038765181,
+     "p50": 12.1270465405983,
+     "p99": 158.9855097072934
+    },
+    "sweep": {
+     "n": 16,
+     "mean_ms": 48.04870018767815,
+     "p50": 38.05986698882998,
+     "p99": 96.37300000031246
+    }
+   },
+   "commit": {
+    "location": {
+     "n": 3999,
+     "mean_ms": 4.417322046252932,
+     "p50": 1.8026081950121693,
+     "p99": 25.995401262775744
+    },
+    "location/kick": {
+     "n": 1572,
+     "mean_ms": 1.4196197888081967,
+     "p50": 0.474683077014973,
+     "p99": 13.339751194658131
+    },
+    "advance:delivered": {
+     "n": 50,
+     "mean_ms": 21.931230159934785,
+     "p50": 6.2230923824696225,
+     "p99": 158.9855097072934
+    },
+    "advance:delivered/kick": {
+     "n": 50,
+     "mean_ms": 1.9267240200133529,
+     "p50": 0.5221513847164703,
+     "p99": 19.530729724098975
+    },
+    "create_order": {
+     "n": 80,
+     "mean_ms": 10.147386287508198,
+     "p50": 5.143051555760017,
+     "p99": 41.662100000394275
+    },
+    "advance:picked_up": {
+     "n": 49,
+     "mean_ms": 13.130251102090686,
+     "p50": 6.2230923824696225,
+     "p99": 107.503101000475
+    },
+    "sweep": {
+     "n": 16,
+     "mean_ms": 0.6290312503551831,
+     "p50": 0.5221513847164703,
+     "p99": 2.1811559159647254
+    }
+   },
+   "counters": {
+    "zone:cells_locked": 6728,
+    "zone:passes": 1702,
+    "passes:location/kick": 1572,
+    "passes:advance:delivered/kick": 50,
+    "zone:global_exclusive": 16
+   },
+   "pg": {
+    "active": 0.8745762711864407,
+    "wait=:": 0.15932203389830507,
+    "idle_in_txn": 2.2,
+    "wait=LWLock:WALWrite": 0.13559322033898305,
+    "wait=Lock:advisory": 0.2305084745762712,
+    "wait=IO:WALSync": 0.3152542372881356,
+    "advisory_waiters_key=7142003": 0.006779661016949152,
+    "advisory_waiters_key=817640142": 0.04406779661016949,
+    "advisory_waiters_key=844811795": 0.003389830508474576,
+    "advisory_waiters_key=1017815849": 0.030508474576271188,
+    "advisory_waiters_key=936501838": 0.006779661016949152,
+    "advisory_waiters_key=848068470": 0.02711864406779661,
+    "advisory_waiters_key=770249514": 0.01694915254237288,
+    "advisory_waiters_key=1076383445": 0.003389830508474576,
+    "wait=Client:ClientRead": 0.03389830508474576,
+    "advisory_waiters_key=748561192": 0.04067796610169491,
+    "advisory_waiters_key=7142001": 0.04406779661016949,
+    "advisory_waiters_key=751096459": 0.003389830508474576,
+    "advisory_waiters_key=1047892779": 0.003389830508474576,
+    "connections_max": 38.0
+   },
+   "cpu_cores": {
+    "app": 1.975171384501509,
+    "generator_or_inproc": 0.09182960790159171,
+    "db": 0.23174453775892598
+   }
+  },
+  {
+   "multiplier": 1.0,
+   "seconds": 30.0,
+   "offered_per_s": {
+    "create": 4.933333333333334,
+    "ping": 266.6333333333333,
+    "deliver": 1.4666666666666666,
+    "pickup": 1.7666666666666666
+   },
+   "completed_per_s": {
+    "ping": 241.46666666666667,
+    "create": 4.4,
+    "deliver": 1.4,
+    "pickup": 1.6
+   },
+   "latency_ms": {
+    "ping": {
+     "p50": 2774.202113806514,
+     "p95": 4467.880246306531,
+     "p99": 6541.423468617393,
+     "max": 7831.77401499961,
+     "n": 7999
+    },
+    "create": {
+     "p50": 2774.202113806514,
+     "p95": 4914.668270937184,
+     "p99": 5946.748607833993,
+     "max": 6948.4039799008315,
+     "n": 148
+    },
+    "deliver": {
+     "p50": 2774.202113806514,
+     "p95": 4467.880246306531,
+     "p99": 4914.668270937184,
+     "max": 4994.216372995652,
+     "n": 44
+    },
+    "pickup": {
+     "p50": 2522.001921642285,
+     "p95": 4467.880246306531,
+     "p99": 5215.727808545125,
+     "max": 5215.727808545125,
+     "n": 53
+    }
+   },
+   "service_ms": {
+    "ping": {
+     "p50": 803.5875345599719,
+     "p95": 2774.202113806514,
+     "p99": 3356.7845577058824
+    },
+    "create": {
+     "p50": 1069.5750084993226,
+     "p95": 3051.6223251871656,
+     "p99": 3356.7845577058824
+    },
+    "deliver": {
+     "p50": 972.340916817566,
+     "p95": 2522.001921642285,
+     "p99": 3025.223401000403
+    },
+    "pickup": {
+     "p50": 664.1219293884064,
+     "p95": 2084.299108795277,
+     "p99": 2944.293718001063
+    }
+   },
+   "codes": {
+    "ping:err:ConnectionError": 29,
+    "ping:ok": 7970,
+    "create:ok": 148,
+    "deliver:ok": 44,
+    "pickup:ok": 53
+   },
+   "queued_wait_ms": {
+    "n": 0,
+    "p50": NaN,
+    "max": 0.0
+   },
+   "backlog_max": 1059,
+   "lock_busy_fraction": 1.9328001459827127,
+   "lock_hold": {
+    "location/kick": {
+     "n": 2616,
+     "mean_ms": 15.243426375364008,
+     "p50": 12.1270465405983,
+     "p99": 55.723451258345996,
+     "share": 0.6626518583300482
+    },
+    "advance:delivered/kick": {
+     "n": 42,
+     "mean_ms": 13.132195238194114,
+     "p50": 9.111229557173779,
+     "p99": 37.6403999998729,
+     "share": 0.00916540592914092
+    },
+    "create_order": {
+     "n": 132,
+     "mean_ms": 145.7563957423686,
+     "p50": 144.5322815520849,
+     "p99": 306.12030000156665,
+     "share": 0.31971766671099844
+    },
+    "sweep": {
+     "n": 24,
+     "mean_ms": 21.225316708447888,
+     "p50": 19.530729724098975,
+     "p99": 61.295796384180605,
+     "share": 0.008465069029812403
+    }
+   },
+   "lock_wait": {
+    "location/kick": {
+     "n": 2616,
+     "mean_ms": 176.68331780278328,
+     "p50": 119.44816657197097,
+     "p99": 730.534122327247
+    },
+    "advance:delivered/kick": {
+     "n": 42,
+     "mean_ms": 193.43333359514267,
+     "p50": 119.44816657197097,
+     "p99": 803.5875345599719
+    },
+    "create_order": {
+     "n": 133,
+     "mean_ms": 177.7820516616153,
+     "p50": 131.39298322916807,
+     "p99": 1176.5325093492552
+    },
+    "sweep": {
+     "n": 24,
+     "mean_ms": 202.49760474977543,
+     "p50": 232.77068476244833,
+     "p99": 436.3893999998254
+    }
+   },
+   "txn": {
+    "location": {
+     "n": 7244,
+     "mean_ms": 44.34837657357148,
+     "p50": 41.865853687712985,
+     "p99": 108.58924233815542
+    },
+    "advance:delivered": {
+     "n": 43,
+     "mean_ms": 87.15290474419605,
+     "p50": 81.5847049873444,
+     "p99": 211.6097134204076
+    },
+    "advance:picked_up": {
+     "n": 48,
+     "mean_ms": 86.9862043127038,
+     "p50": 81.5847049873444,
+     "p99": 174.88406067802273
+    }
+   },
+   "calls": {
+    "location": {
+     "n": 7212,
+     "mean_ms": 152.13385266127435,
+     "p50": 98.71749303468673,
+     "p99": 664.1219293884064
+    },
+    "advance:delivered": {
+     "n": 42,
+     "mean_ms": 339.21098378565756,
+     "p50": 281.65252856256257,
+     "p99": 928.2287999994878
+    },
+    "create_order": {
+     "n": 132,
+     "mean_ms": 347.94990241680625,
+     "p50": 309.8177814188188,
+     "p99": 1294.1857602841808
+    },
+    "advance:picked_up": {
+     "n": 48,
+     "mean_ms": 93.68063139584137,
+     "p50": 89.74317548607883,
+     "p99": 174.88406067802273
+    },
+    "sweep": {
+     "n": 24,
+     "mean_ms": 223.7591464581783,
+     "p50": 256.04775323869325,
+     "p99": 453.60421377529275
+    }
+   },
+   "commit": {
+    "location": {
+     "n": 7244,
+     "mean_ms": 18.246922282572164,
+     "p50": 16.141098945536342,
+     "p99": 61.295796384180605
+    },
+    "location/kick": {
+     "n": 2616,
+     "mean_ms": 5.715361673929867,
+     "p50": 2.639198658317318,
+     "p99": 31.45443552795866
+    },
+    "advance:delivered": {
+     "n": 43,
+     "mean_ms": 48.69972562778986,
+     "p50": 38.05986698882998,
+     "p99": 158.9855097072934
+    },
+    "advance:delivered/kick": {
+     "n": 42,
+     "mean_ms": 5.790892857129664,
+     "p50": 2.639198658317318,
+     "p99": 31.341200001406833
+    },
+    "create_order": {
+     "n": 132,
+     "mean_ms": 35.60874247718995,
+     "p50": 31.45443552795866,
+     "p99": 81.5847049873444
+    },
+    "advance:picked_up": {
+     "n": 48,
+     "mean_ms": 53.78003341672866,
+     "p50": 50.65768296213271,
+     "p99": 129.5412999988912
+    },
+    "sweep": {
+     "n": 24,
+     "mean_ms": 1.5610291667750669,
+     "p50": 0.9250230292596953,
+     "p99": 7.3725000002013985
+    }
+   },
+   "counters": {
+    "zone:cells_locked": 11172,
+    "zone:passes": 2823,
+    "passes:location/kick": 2616,
+    "passes:advance:delivered/kick": 42,
+    "zone:global_exclusive": 28
+   },
+   "pg": {
+    "idle_in_txn": 15.235714285714286,
+    "active": 16.257142857142856,
+    "wait=LWLock:WALWrite": 1.625,
+    "wait=IO:WALSync": 0.725,
+    "wait=Lock:advisory": 13.032142857142857,
+    "advisory_waiters_key=848068470": 2.789285714285714,
+    "advisory_waiters_key=748561192": 2.5107142857142857,
+    "wait=Client:ClientRead": 0.29285714285714287,
+    "wait=:": 0.5678571428571428,
+    "advisory_waiters_key=817640142": 0.2,
+    "advisory_waiters_key=1017815849": 0.4785714285714286,
+    "advisory_waiters_key=770249514": 1.0321428571428573,
+    "advisory_waiters_key=751096459": 1.5357142857142858,
+    "advisory_waiters_key=844811795": 0.725,
+    "advisory_waiters_key=740847016": 0.075,
+    "advisory_waiters_key=1076383445": 0.014285714285714285,
+    "advisory_waiters_key=718241194": 0.8714285714285714,
+    "advisory_waiters_key=936501838": 0.1,
+    "advisory_waiters_key=1094815604": 0.017857142857142856,
+    "advisory_waiters_key=824032980": 0.05357142857142857,
+    "advisory_waiters_key=1047892779": 0.014285714285714285,
+    "advisory_waiters_key=7142003": 0.08928571428571429,
+    "wait=IO:WALWrite": 0.010714285714285714,
+    "advisory_waiters_key=927912524": 0.014285714285714285,
+    "advisory_waiters_key=904436183": 0.0035714285714285713,
+    "advisory_waiters_key=847249269": 0.060714285714285714,
+    "advisory_waiters_key=7142001": 2.3,
+    "wait=LWLock:LockManager": 0.0035714285714285713,
+    "advisory_waiters_key=880892534": 0.0035714285714285713,
+    "advisory_waiters_key=1025004170": 0.014285714285714285,
+    "advisory_waiters_key=839328456": 0.010714285714285714,
+    "advisory_waiters_key=820503401": 0.0035714285714285713,
+    "connections_max": 58.0
+   },
+   "cpu_cores": {
+    "app": 7.236565550526705,
+    "generator_or_inproc": 0.2328573975470179,
+    "db": 1.1797037533657886
+   }
+  },
+  {
+   "multiplier": 2.0,
+   "seconds": 30.0,
+   "offered_per_s": {
+    "create": 9.666666666666666,
+    "ping": 533.3,
+    "pickup": 1.7333333333333334,
+    "deliver": 1.7666666666666666
+   },
+   "completed_per_s": {
+    "ping": 306.3333333333333,
+    "create": 5.733333333333333,
+    "deliver": 1.0666666666666667,
+    "pickup": 1.1666666666666667
+   },
+   "latency_ms": {
+    "ping": {
+     "p50": 16966.767800047564,
+     "p95": 33063.430543682094,
+     "p99": 33063.430543682094,
+     "max": 37045.90429200107,
+     "n": 15999
+    },
+    "create": {
+     "p50": 16966.767800047564,
+     "p95": 30057.664130620084,
+     "p99": 33063.430543682094,
+     "max": 35508.79649210401,
+     "n": 290
+    },
+    "pickup": {
+     "p50": 14022.12214879964,
+     "p95": 30057.664130620084,
+     "p99": 30057.664130620084,
+     "max": 31400.062190794415,
+     "n": 52
+    },
+    "deliver": {
+     "p50": 14022.12214879964,
+     "p95": 32727.691136367866,
+     "p99": 32727.691136367866,
+     "max": 32727.691136367866,
+     "n": 53
+    }
+   },
+   "service_ms": {
+    "ping": {
+     "p50": 730.534122327247,
+     "p95": 2522.001921642285,
+     "p99": 3051.6223251871656
+    },
+    "create": {
+     "p50": 972.340916817566,
+     "p95": 3051.6223251871656,
+     "p99": 3356.7845577058824
+    },
+    "pickup": {
+     "p50": 603.7472085349149,
+     "p95": 2522.001921642285,
+     "p99": 2774.202113806514
+    },
+    "deliver": {
+     "p50": 883.9462880159691,
+     "p95": 2774.202113806514,
+     "p99": 3051.6223251871656
+    }
+   },
+   "codes": {
+    "ping:ok": 15999,
+    "create:ok": 290,
+    "pickup:ok": 52,
+    "deliver:ok": 53
+   },
+   "queued_wait_ms": {
+    "n": 0,
+    "p50": NaN,
+    "max": 0.0
+   },
+   "backlog_max": 8490,
+   "lock_busy_fraction": 1.907375554690179,
+   "lock_hold": {
+    "create_order": {
+     "n": 159,
+     "mean_ms": 138.72822281752272,
+     "p50": 131.39298322916807,
+     "p99": 306.12030000156665,
+     "share": 0.40187044017884155
+    },
+    "location/kick": {
+     "n": 2595,
+     "mean_ms": 12.287275314452236,
+     "p50": 10.022352512891157,
+     "p99": 41.865853687712985,
+     "share": 0.5809209876604295
+    },
+    "advance:delivered/kick": {
+     "n": 31,
+     "mean_ms": 11.952754806594795,
+     "p50": 11.024587764180273,
+     "p99": 31.45443552795866,
+     "share": 0.006750777900363134
+    },
+    "sweep": {
+     "n": 17,
+     "mean_ms": 33.765023529079315,
+     "p50": 34.59987908075452,
+     "p99": 66.14040000022214,
+     "share": 0.010457794260365742
+    }
+   },
+   "lock_wait": {
+    "create_order": {
+     "n": 159,
+     "mean_ms": 199.33811653456084,
+     "p50": 131.39298322916807,
+     "p99": 1176.5325093492552
+    },
+    "location/kick": {
+     "n": 2594,
+     "mean_ms": 169.72194751966595,
+     "p50": 108.58924233815542,
+     "p99": 1069.5750084993226
+    },
+    "advance:delivered/kick": {
+     "n": 31,
+     "mean_ms": 147.964312677305,
+     "p50": 144.5322815520849,
+     "p99": 412.367467068448
+    },
+    "sweep": {
+     "n": 17,
+     "mean_ms": 246.48884105922394,
+     "p50": 256.04775323869325,
+     "p99": 412.367467068448
+    }
+   },
+   "txn": {
+    "location": {
+     "n": 8481,
+     "mean_ms": 33.042956412093474,
+     "p50": 28.594941389053318,
+     "p99": 89.74317548607883
+    },
+    "advance:picked_up": {
+     "n": 32,
+     "mean_ms": 87.09720306251256,
+     "p50": 74.16791362485853,
+     "p99": 232.77068476244833
+    },
+    "advance:delivered": {
+     "n": 30,
+     "mean_ms": 84.33370326686902,
+     "p50": 61.295796384180605,
+     "p99": 232.77068476244833
+    }
+   },
+   "calls": {
+    "location": {
+     "n": 8487,
+     "mean_ms": 118.5351552255182,
+     "p50": 67.42537602259866,
+     "p99": 730.534122327247
+    },
+    "create_order": {
+     "n": 159,
+     "mean_ms": 361.3570072202206,
+     "p50": 309.8177814188188,
+     "p99": 1294.1857602841808
+    },
+    "advance:picked_up": {
+     "n": 32,
+     "mean_ms": 92.89674678132087,
+     "p50": 81.5847049873444,
+     "p99": 252.2092999988672
+    },
+    "advance:delivered": {
+     "n": 31,
+     "mean_ms": 284.10974809676486,
+     "p50": 281.65252856256257,
+     "p99": 603.7472085349149
+    },
+    "sweep": {
+     "n": 17,
+     "mean_ms": 280.2870763527394,
+     "p50": 281.65252856256257,
+     "p99": 453.60421377529275
+    }
+   },
+   "commit": {
+    "location": {
+     "n": 8481,
+     "mean_ms": 10.962476353979369,
+     "p50": 8.28293596106707,
+     "p99": 41.865853687712985
+    },
+    "create_order": {
+     "n": 159,
+     "mean_ms": 29.28010805037459,
+     "p50": 25.995401262775744,
+     "p99": 81.5847049873444
+    },
+    "advance:picked_up": {
+     "n": 32,
+     "mean_ms": 53.725387437566496,
+     "p50": 46.05243905648429,
+     "p99": 211.6097134204076
+    },
+    "location/kick": {
+     "n": 2595,
+     "mean_ms": 4.615788006524365,
+     "p50": 2.90311852414905,
+     "p99": 23.632182966159764
+    },
+    "advance:delivered": {
+     "n": 30,
+     "mean_ms": 50.54026659987964,
+     "p50": 28.594941389053318,
+     "p99": 204.433398999754
+    },
+    "advance:delivered/kick": {
+     "n": 31,
+     "mean_ms": 3.461280645135576,
+     "p50": 1.8026081950121693,
+     "p99": 14.673726314123947
+    },
+    "sweep": {
+     "n": 17,
+     "mean_ms": 4.084864705659771,
+     "p50": 3.5127734142203515,
+     "p99": 11.024587764180273
+    }
+   },
+   "counters": {
+    "zone:cells_locked": 10994,
+    "zone:passes": 2773,
+    "passes:location/kick": 2595,
+    "passes:advance:delivered/kick": 31,
+    "zone:global_exclusive": 17
+   },
+   "pg": {
+    "idle_in_txn": 15.354716981132075,
+    "active": 15.830188679245284,
+    "wait=:": 0.5132075471698113,
+    "wait=Lock:advisory": 13.30188679245283,
+    "wait=IO:WALSync": 0.660377358490566,
+    "wait=LWLock:WALWrite": 1.049056603773585,
+    "advisory_waiters_key=748561192": 3.0641509433962266,
+    "advisory_waiters_key=848068470": 1.7169811320754718,
+    "advisory_waiters_key=751096459": 2.1660377358490566,
+    "advisory_waiters_key=7142001": 1.8830188679245283,
+    "advisory_waiters_key=1094815604": 0.022641509433962263,
+    "advisory_waiters_key=770249514": 1.0452830188679245,
+    "wait=Client:ClientRead": 0.23018867924528302,
+    "advisory_waiters_key=1017815849": 0.49056603773584906,
+    "advisory_waiters_key=740847016": 0.052830188679245285,
+    "advisory_waiters_key=936501838": 0.12830188679245283,
+    "advisory_waiters_key=817640142": 0.28679245283018867,
+    "advisory_waiters_key=844811795": 0.5773584905660377,
+    "advisory_waiters_key=824032980": 0.09811320754716982,
+    "advisory_waiters_key=7142003": 0.1660377358490566,
+    "advisory_waiters_key=1047892779": 0.022641509433962263,
+    "advisory_waiters_key=718241194": 1.4830188679245282,
+    "advisory_waiters_key=847249269": 0.08679245283018867,
+    "advisory_waiters_key=1025004170": 0.007547169811320755,
+    "wait=IO:WALWrite": 0.007547169811320755,
+    "wait=LWLock:LockManager": 0.06415094339622641,
+    "advisory_waiters_key=1076383445": 0.011320754716981131,
+    "advisory_waiters_key=927912524": 0.01509433962264151,
+    "advisory_waiters_key=839328456": 0.007547169811320755,
+    "wait=Timeout:SpinDelay": 0.0037735849056603774,
+    "advisory_waiters_key=820503401": 0.0037735849056603774,
+    "advisory_waiters_key=880892534": 0.0037735849056603774,
+    "connections_max": 57.0
+   },
+   "cpu_cores": {
+    "app": 7.207936595809314,
+    "generator_or_inproc": 0.25715326780922243,
+    "db": 0.8131603333426761
+   }
+  },
+  {
+   "multiplier": 4.0,
+   "seconds": 30.0,
+   "offered_per_s": {
+    "create": 13.7,
+    "ping": 729.9666666666667,
+    "pickup": 2.2666666666666666,
+    "deliver": 1.3333333333333333
+   },
+   "completed_per_s": {
+    "ping": 742.9666666666667,
+    "create": 13.066666666666666,
+    "pickup": 2.033333333333333,
+    "deliver": 1.7333333333333334
+   },
+   "latency_ms": {
+    "ping": {
+     "p50": 58573.884077396026,
+     "p95": 77961.83970701412,
+     "p99": 77961.83970701412,
+     "max": 78591.26135199949,
+     "n": 14725
+    },
+    "create": {
+     "p50": 58573.884077396026,
+     "p95": 77961.83970701412,
+     "p99": 77961.83970701412,
+     "max": 78377.5833698528,
+     "n": 258
+    },
+    "pickup": {
+     "p50": 64431.27248513563,
+     "p95": 77961.83970701412,
+     "p99": 77961.83970701412,
+     "max": 78385.9664797892,
+     "n": 39
+    },
+    "deliver": {
+     "p50": 58573.884077396026,
+     "p95": 76687.31922127881,
+     "p99": 76687.31922127881,
+     "max": 76687.31922127881,
+     "n": 29
+    }
+   },
+   "service_ms": {
+    "ping": {
+     "p50": 730.534122327247,
+     "p95": 2522.001921642285,
+     "p99": 3356.7845577058824
+    },
+    "create": {
+     "p50": 1069.5750084993226,
+     "p95": 3051.6223251871656,
+     "p99": 4467.880246306531
+    },
+    "pickup": {
+     "p50": 730.534122327247,
+     "p95": 1294.1857602841808,
+     "p99": 2673.00696699931
+    },
+    "deliver": {
+     "p50": 1069.5750084993226,
+     "p95": 2774.202113806514,
+     "p99": 3356.7845577058824
+    }
+   },
+   "codes": {
+    "generator:backlog_overflow": 1235,
+    "ping:ok": 14725,
+    "create:ok": 258,
+    "pickup:ok": 39,
+    "deliver:ok": 29
+   },
+   "queued_wait_ms": {
+    "n": 0,
+    "p50": NaN,
+    "max": 0.0
+   },
+   "backlog_max": 25427,
+   "lock_busy_fraction": 1.784601250331843,
+   "lock_hold": {
+    "location/kick": {
+     "n": 1810,
+     "mean_ms": 16.849963417105013,
+     "p50": 12.1270465405983,
+     "p99": 67.42537602259866,
+     "share": 0.5794089922660159
+    },
+    "create_order": {
+     "n": 131,
+     "mean_ms": 159.14804135886456,
+     "p50": 144.5322815520849,
+     "p99": 340.79955956070074,
+     "share": 0.39607760535730596
+    },
+    "sweep": {
+     "n": 23,
+     "mean_ms": 37.88361173934865,
+     "p50": 34.59987908075452,
+     "p99": 119.44816657197097,
+     "share": 0.016553388462154445
+    },
+    "advance:delivered/kick": {
+     "n": 23,
+     "mean_ms": 18.21706034791967,
+     "p50": 10.022352512891157,
+     "p99": 61.295796384180605,
+     "share": 0.007960013914523596
+    }
+   },
+   "lock_wait": {
+    "location/kick": {
+     "n": 1810,
+     "mean_ms": 210.57358400329636,
+     "p50": 131.39298322916807,
+     "p99": 883.9462880159691
+    },
+    "create_order": {
+     "n": 131,
+     "mean_ms": 225.71622087016016,
+     "p50": 174.88406067802273,
+     "p99": 883.9462880159691
+    },
+    "sweep": {
+     "n": 23,
+     "mean_ms": 439.08316639096046,
+     "p50": 453.60421377529275,
+     "p99": 664.1219293884064
+    },
+    "advance:delivered/kick": {
+     "n": 23,
+     "mean_ms": 189.02443739123396,
+     "p50": 144.5322815520849,
+     "p99": 664.1219293884064
+    }
+   },
+   "txn": {
+    "location": {
+     "n": 7326,
+     "mean_ms": 48.56360307630491,
+     "p50": 41.865853687712985,
+     "p99": 144.5322815520849
+    },
+    "advance:picked_up": {
+     "n": 21,
+     "mean_ms": 95.12270061913156,
+     "p50": 61.295796384180605,
+     "p99": 232.77068476244833
+    },
+    "advance:delivered": {
+     "n": 23,
+     "mean_ms": 105.67374869598375,
+     "p50": 89.74317548607883,
+     "p99": 232.77068476244833
+    }
+   },
+   "calls": {
+    "location": {
+     "n": 7340,
+     "mean_ms": 141.07892845681428,
+     "p50": 89.74317548607883,
+     "p99": 803.5875345599719
+    },
+    "advance:picked_up": {
+     "n": 21,
+     "mean_ms": 98.95673390469926,
+     "p50": 61.295796384180605,
+     "p99": 252.2092999988672
+    },
+    "create_order": {
+     "n": 131,
+     "mean_ms": 407.3087974044334,
+     "p50": 374.8795155167708,
+     "p99": 1069.5750084993226
+    },
+    "sweep": {
+     "n": 23,
+     "mean_ms": 477.0100172606718,
+     "p50": 498.96463515282204,
+     "p99": 705.9441979999974
+    },
+    "advance:delivered": {
+     "n": 23,
+     "mean_ms": 365.48415739122464,
+     "p50": 309.8177814188188,
+     "p99": 883.9462880159691
+    }
+   },
+   "commit": {
+    "location": {
+     "n": 7326,
+     "mean_ms": 20.8689588914838,
+     "p50": 16.141098945536342,
+     "p99": 81.5847049873444
+    },
+    "location/kick": {
+     "n": 1810,
+     "mean_ms": 6.395816395572123,
+     "p50": 2.639198658317318,
+     "p99": 38.05986698882998
+    },
+    "advance:picked_up": {
+     "n": 21,
+     "mean_ms": 60.081025904548284,
+     "p50": 50.65768296213271,
+     "p99": 144.5322815520849
+    },
+    "create_order": {
+     "n": 131,
+     "mean_ms": 39.99301917555323,
+     "p50": 34.59987908075452,
+     "p99": 119.44816657197097
+    },
+    "sweep": {
+     "n": 23,
+     "mean_ms": 2.9234085654341313,
+     "p50": 1.3543262171391204,
+     "p99": 11.024587764180273
+    },
+    "advance:delivered": {
+     "n": 23,
+     "mean_ms": 59.67436765208929,
+     "p50": 46.05243905648429,
+     "p99": 192.37246674582502
+    },
+    "advance:delivered/kick": {
+     "n": 23,
+     "mean_ms": 6.613034521528196,
+     "p50": 3.5127734142203515,
+     "p99": 46.05243905648429
+    }
+   },
+   "counters": {
+    "zone:cells_locked": 7710,
+    "zone:passes": 1943,
+    "passes:location/kick": 1810,
+    "zone:global_exclusive": 22,
+    "passes:advance:delivered/kick": 23
+   },
+   "pg": {
+    "active": 15.462745098039216,
+    "wait=Lock:advisory": 11.498039215686275,
+    "idle_in_txn": 15.498039215686275,
+    "wait=IO:WALSync": 0.796078431372549,
+    "advisory_waiters_key=7142001": 4.0,
+    "advisory_waiters_key=844811795": 0.7333333333333333,
+    "advisory_waiters_key=751096459": 0.8509803921568627,
+    "advisory_waiters_key=848068470": 1.4666666666666666,
+    "advisory_waiters_key=770249514": 0.8666666666666667,
+    "advisory_waiters_key=740847016": 0.08627450980392157,
+    "wait=:": 0.4117647058823529,
+    "wait=Client:ClientRead": 0.24313725490196078,
+    "advisory_waiters_key=748561192": 1.5450980392156863,
+    "advisory_waiters_key=817640142": 0.4,
+    "advisory_waiters_key=718241194": 0.42745098039215684,
+    "wait=LWLock:WALWrite": 2.4901960784313726,
+    "advisory_waiters_key=7142003": 0.09019607843137255,
+    "advisory_waiters_key=1017815849": 0.6392156862745098,
+    "advisory_waiters_key=766528183": 0.011764705882352941,
+    "advisory_waiters_key=847249269": 0.09411764705882353,
+    "advisory_waiters_key=927912524": 0.00392156862745098,
+    "wait=Lock:transactionid": 0.011764705882352941,
+    "advisory_waiters_key=824032980": 0.050980392156862744,
+    "advisory_waiters_key=936501838": 0.10980392156862745,
+    "wait=LWLock:BufferContent": 0.00392156862745098,
+    "advisory_waiters_key=1076383445": 0.011764705882352941,
+    "advisory_waiters_key=1094815604": 0.0196078431372549,
+    "advisory_waiters_key=1025004170": 0.011764705882352941,
+    "advisory_waiters_key=1047892779": 0.00392156862745098,
+    "advisory_waiters_key=880892534": 0.00784313725490196,
+    "wait=IO:WALWrite": 0.00392156862745098,
+    "wait=IPC:ProcArrayGroupUpdate": 0.00392156862745098,
+    "connections_max": 57.0
+   },
+   "cpu_cores": {
+    "app": 6.817045061038902,
+    "generator_or_inproc": 0.23054611038476427,
+    "db": 0.7106244814212733
+   }
+  }
+ ],
+ "post": {
+  "sweep_assignments": 0,
+  "waiting_at_end": {
+   "queued": 24
+  },
+  "couriers_with_two_active_orders": 0,
+  "busy_couriers_without_order": 0,
+  "tables": {
+   "couriers": [
+    43816,
+    0,
+    8395,
+    2000
+   ],
+   "orders": [
+    1172,
+    0,
+    968,
+    102001
+   ],
+   "order_events": [
+    0,
+    0,
+    0,
+    101975
+   ]
+  }
+ },
+ "text": "### mode=http workers=8 threads=32 couriers=2000 cities=4 lock=zone kick=always events=postgres release_conn=True base orders/s=5.0 ping every 7.5s\n\n| m | offered ev/s (orders, pings) | done ev/s | create p50/p95/p99 ms | ping p50/p95/p99 ms | deliver p50/p99 ms | errors | lock busy | lock wait p99 ms (create/loc-kick) | PG advisory waiters | conns max | CPU cores app/gen/db |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n| 0.5 | 139 (2.7, 133) | 139 | 31.5/282/661 | 17.8/192/375 | 38.1/604 | 0 | 34% | 168/119 | 0.2 | 38 | 1.98/0.09/0.23 |\n| 1 | 275 (4.9, 267) | 249 | 2774/4915/5947 | 2774/4468/6541 | 2774/4915 | 29 | 193% | 1177/731 | 13.0 | 58 | 7.24/0.23/1.18 |\n| 2 | 546 (9.7, 533) | 314 | 16967/30058/33063 | 16967/33063/33063 | 14022/32728 | 0 | 191% | 1177/1070 | 13.3 | 57 | 7.21/0.26/0.81 |\n| 4 | 747 (13.7, 730) | 760 | 58574/77962/77962 | 58574/77962/77962 | 58574/76687 | 1235 | 178% | 884/884 | 11.5 | 57 | 6.82/0.23/0.71 |\n\nm=0.5: lock hold by operation (share, mean, p99 ms, n):\n  location/kick                 63.4%  mean 4.12  p99 26.0  n=1572\n  create_order                  32.3%  mean 41.3  p99 188  n=80\n  advance:delivered/kick         2.7%  mean 5.47  p99 28.4  n=50\n  sweep                          1.6%  mean 10.2  p99 17.8  n=16\n  commit (incl. event write) mean/p99 ms: advance:delivered 21.9/159, advance:delivered/kick 1.93/19.5, advance:picked_up 13.1/108, create_order 10.1/41.7, location 4.42/26.0, location/kick 1.42/13.3, sweep 0.63/2.18\n  location kicks: 1572 passes, 0 assigned something; skipped 0; lost claims 0; zone cells/pass 3.95\n  pg: {'active': 0.87, 'wait=:': 0.16, 'idle_in_txn': 2.2, 'wait=LWLock:WALWrite': 0.14, 'wait=Lock:advisory': 0.23, 'wait=IO:WALSync': 0.32, 'advisory_waiters_key=7142003': 0.01, 'advisory_waiters_key=817640142': 0.04, 'advisory_waiters_key=844811795': 0.0, 'advisory_waiters_key=1017815849': 0.03, 'advisory_waiters_key=936501838': 0.01, 'advisory_waiters_key=848068470': 0.03, 'advisory_waiters_key=770249514': 0.02, 'advisory_waiters_key=1076383445': 0.0, 'wait=Client:ClientRead': 0.03, 'advisory_waiters_key=748561192': 0.04, 'advisory_waiters_key=7142001': 0.04, 'advisory_waiters_key=751096459': 0.0, 'advisory_waiters_key=1047892779': 0.0, 'connections_max': 38.0}\nm=1: lock hold by operation (share, mean, p99 ms, n):\n  location/kick                 66.3%  mean 15.2  p99 55.7  n=2616\n  create_order                  32.0%  mean 146  p99 306  n=132\n  advance:delivered/kick         0.9%  mean 13.1  p99 37.6  n=42\n  sweep                          0.8%  mean 21.2  p99 61.3  n=24\n  commit (incl. event write) mean/p99 ms: advance:delivered 48.7/159, advance:delivered/kick 5.79/31.3, advance:picked_up 53.8/130, create_order 35.6/81.6, location 18.2/61.3, location/kick 5.72/31.5, sweep 1.56/7.37\n  location kicks: 2616 passes, 0 assigned something; skipped 0; lost claims 0; zone cells/pass 3.96\n  non-ok: {'ping:err:ConnectionError': 29}\n  pg: {'idle_in_txn': 15.24, 'active': 16.26, 'wait=LWLock:WALWrite': 1.62, 'wait=IO:WALSync': 0.72, 'wait=Lock:advisory': 13.03, 'advisory_waiters_key=848068470': 2.79, 'advisory_waiters_key=748561192': 2.51, 'wait=Client:ClientRead': 0.29, 'wait=:': 0.57, 'advisory_waiters_key=817640142': 0.2, 'advisory_waiters_key=1017815849': 0.48, 'advisory_waiters_key=770249514': 1.03, 'advisory_waiters_key=751096459': 1.54, 'advisory_waiters_key=844811795': 0.72, 'advisory_waiters_key=740847016': 0.07, 'advisory_waiters_key=1076383445': 0.01, 'advisory_waiters_key=718241194': 0.87, 'advisory_waiters_key=936501838': 0.1, 'advisory_waiters_key=1094815604': 0.02, 'advisory_waiters_key=824032980': 0.05, 'advisory_waiters_key=1047892779': 0.01, 'advisory_waiters_key=7142003': 0.09, 'wait=IO:WALWrite': 0.01, 'advisory_waiters_key=927912524': 0.01, 'advisory_waiters_key=904436183': 0.0, 'advisory_waiters_key=847249269': 0.06, 'advisory_waiters_key=7142001': 2.3, 'wait=LWLock:LockManager': 0.0, 'advisory_waiters_key=880892534': 0.0, 'advisory_waiters_key=1025004170': 0.01, 'advisory_waiters_key=839328456': 0.01, 'advisory_waiters_key=820503401': 0.0, 'connections_max': 58.0}\nm=2: lock hold by operation (share, mean, p99 ms, n):\n  location/kick                 58.1%  mean 12.3  p99 41.9  n=2595\n  create_order                  40.2%  mean 139  p99 306  n=159\n  sweep                          1.0%  mean 33.8  p99 66.1  n=17\n  advance:delivered/kick         0.7%  mean 12.0  p99 31.5  n=31\n  commit (incl. event write) mean/p99 ms: advance:delivered 50.5/204, advance:delivered/kick 3.46/14.7, advance:picked_up 53.7/212, create_order 29.3/81.6, location 11.0/41.9, location/kick 4.62/23.6, sweep 4.08/11.0\n  location kicks: 2595 passes, 0 assigned something; skipped 0; lost claims 0; zone cells/pass 3.96\n  pg: {'idle_in_txn': 15.35, 'active': 15.83, 'wait=:': 0.51, 'wait=Lock:advisory': 13.3, 'wait=IO:WALSync': 0.66, 'wait=LWLock:WALWrite': 1.05, 'advisory_waiters_key=748561192': 3.06, 'advisory_waiters_key=848068470': 1.72, 'advisory_waiters_key=751096459': 2.17, 'advisory_waiters_key=7142001': 1.88, 'advisory_waiters_key=1094815604': 0.02, 'advisory_waiters_key=770249514': 1.05, 'wait=Client:ClientRead': 0.23, 'advisory_waiters_key=1017815849': 0.49, 'advisory_waiters_key=740847016': 0.05, 'advisory_waiters_key=936501838': 0.13, 'advisory_waiters_key=817640142': 0.29, 'advisory_waiters_key=844811795': 0.58, 'advisory_waiters_key=824032980': 0.1, 'advisory_waiters_key=7142003': 0.17, 'advisory_waiters_key=1047892779': 0.02, 'advisory_waiters_key=718241194': 1.48, 'advisory_waiters_key=847249269': 0.09, 'advisory_waiters_key=1025004170': 0.01, 'wait=IO:WALWrite': 0.01, 'wait=LWLock:LockManager': 0.06, 'advisory_waiters_key=1076383445': 0.01, 'advisory_waiters_key=927912524': 0.02, 'advisory_waiters_key=839328456': 0.01, 'wait=Timeout:SpinDelay': 0.0, 'advisory_waiters_key=820503401': 0.0, 'advisory_waiters_key=880892534': 0.0, 'connections_max': 57.0}\nm=4: lock hold by operation (share, mean, p99 ms, n):\n  location/kick                 57.9%  mean 16.8  p99 67.4  n=1810\n  create_order                  39.6%  mean 159  p99 341  n=131\n  sweep                          1.7%  mean 37.9  p99 119  n=23\n  advance:delivered/kick         0.8%  mean 18.2  p99 61.3  n=23\n  commit (incl. event write) mean/p99 ms: advance:delivered 59.7/192, advance:delivered/kick 6.61/46.1, advance:picked_up 60.1/145, create_order 40.0/119, location 20.9/81.6, location/kick 6.40/38.1, sweep 2.92/11.0\n  location kicks: 1810 passes, 0 assigned something; skipped 0; lost claims 0; zone cells/pass 3.97\n  non-ok: {'generator:backlog_overflow': 1235}\n  pg: {'active': 15.46, 'wait=Lock:advisory': 11.5, 'idle_in_txn': 15.5, 'wait=IO:WALSync': 0.8, 'advisory_waiters_key=7142001': 4.0, 'advisory_waiters_key=844811795': 0.73, 'advisory_waiters_key=751096459': 0.85, 'advisory_waiters_key=848068470': 1.47, 'advisory_waiters_key=770249514': 0.87, 'advisory_waiters_key=740847016': 0.09, 'wait=:': 0.41, 'wait=Client:ClientRead': 0.24, 'advisory_waiters_key=748561192': 1.55, 'advisory_waiters_key=817640142': 0.4, 'advisory_waiters_key=718241194': 0.43, 'wait=LWLock:WALWrite': 2.49, 'advisory_waiters_key=7142003': 0.09, 'advisory_waiters_key=1017815849': 0.64, 'advisory_waiters_key=766528183': 0.01, 'advisory_waiters_key=847249269': 0.09, 'advisory_waiters_key=927912524': 0.0, 'wait=Lock:transactionid': 0.01, 'advisory_waiters_key=824032980': 0.05, 'advisory_waiters_key=936501838': 0.11, 'wait=LWLock:BufferContent': 0.0, 'advisory_waiters_key=1076383445': 0.01, 'advisory_waiters_key=1094815604': 0.02, 'advisory_waiters_key=1025004170': 0.01, 'advisory_waiters_key=1047892779': 0.0, 'advisory_waiters_key=880892534': 0.01, 'wait=IO:WALWrite': 0.0, 'wait=IPC:ProcArrayGroupUpdate': 0.0, 'connections_max': 57.0}\n\npost-run: {'sweep_assignments': 0, 'waiting_at_end': {'queued': 24}, 'couriers_with_two_active_orders': 0, 'busy_couriers_without_order': 0, 'tables': {'couriers': [43816, 0, 8395, 2000], 'orders': [1172, 0, 968, 102001], 'order_events': [0, 0, 0, 101975]}}"
+}

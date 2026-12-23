@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GTA dispatch map</title>
+<meta name="claude:search" content="Interactive delivery dispatch console on a road map of the Greater Toronto Area. Sample orders have a pickup, a ready time and a promised drop-off; the page finds the best routes for all drivers, animates them, and compares them with a one-order-at-a-time rule. Drag stops, change ready times, add orders or drivers. Also known as a vehicle routing or courier route optimizer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;
+--panel:light-dark(#fff,#111415);--ink:light-dark(#14202a,#eef2f3);--soft:light-dark(#5a6670,#a3aeb4);
+--rule:light-dark(#dcdfdd,#2d3437);--land:light-dark(#fbfaf7,#1a1d1f);--lake:light-dark(#9fd0e4,#123a4d);
+--lakeink:light-dark(#1d5f7a,#7fb9d1);--street:light-dark(#e3e3de,#2b3033);--main:light-dark(#d3d4cf,#363d41);
+--hwy:light-dark(#b4b8b6,#525b60);--bad:light-dark(#b3261e,#ff9087);
+--c0:light-dark(#257de0,#338ced);--c1:light-dark(#f47230,#e76624);--c2:light-dark(#00b894,#00a888);
+--c3:light-dark(#f2a600,#d28e05);--c4:light-dark(#ee7fac,#e24d8b);--c5:light-dark(#008a17,#0aac23)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--panel);color:var(--ink);font:16px/1.45 Overpass,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1{font-size:22px;font-weight:800;line-height:1.1;margin:0}h2{font-size:16px;margin:0}p{margin:0}
+button,select,input{font:inherit;color:inherit}
+button,select{min-height:40px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--c0);outline-offset:2px}
+.primary{background:var(--ink);color:var(--panel);border-color:var(--ink);font-weight:700}
+.app{display:grid;grid-template:"head side" auto "map side" minmax(0,1fr) "time side" auto/minmax(0,1fr) 392px;height:100%}
+header{grid-area:head;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--rule)}
+header h1{margin-right:auto}
+.map{grid-area:map;position:relative;background:var(--land);overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#top{touch-action:none;cursor:grab}#top.hot{cursor:pointer}#top.add{cursor:crosshair}
+.zoom{position:absolute;right:12px;top:12px;display:grid;gap:6px}.zoom button{width:40px;padding:0;font-weight:700}
+.credit{position:absolute;right:0;bottom:0;background:var(--panel);padding:2px 8px;font-size:13px}.credit a{color:inherit}
+#tell{position:absolute;left:12px;top:12px;background:var(--ink);color:var(--panel);border-radius:8px;padding:8px 8px 8px 14px;display:flex;gap:12px;align-items:center;font-weight:600}
+#tell button{background:none;color:inherit;border-color:currentColor;min-height:32px;padding:2px 10px}
+#tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;font-size:14px;line-height:1.35;max-width:240px;box-shadow:0 4px 14px #0003}
+[hidden]{display:none!important}
+.time{grid-area:time;border-top:1px solid var(--rule);padding:10px 16px 12px}
+.bar{display:flex;gap:12px;align-items:center;margin-bottom:6px}#clock{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+#now{color:var(--soft);font-size:14px}
+.scroll{overflow-x:auto}.gantt{min-width:600px;position:relative;--l:92px}
+.row{display:grid;grid-template-columns:var(--l) minmax(0,1fr);align-items:center;height:28px}
+.row>b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track{position:relative;height:28px;margin-right:12px}
+.track i{position:absolute;top:11px;height:6px;border-radius:3px}
+.track i.wait{background:none!important;border-top:2px dotted var(--soft);top:13px;height:0;border-radius:0}
+.chip{position:absolute;top:3px;width:22px;height:22px;min-height:0;margin-left:-11px;padding:0;font-size:13px;font-weight:700;line-height:18px;border:3px solid;background:var(--panel);border-radius:5px;text-align:center}
+.chip.d{border-radius:50%}
+.axis{height:18px;font-size:13px;color:var(--soft)}.axis .track{height:18px}.axis .track span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+#seek{width:calc(100% + 16px);margin:0 -8px;min-height:0;height:20px;accent-color:var(--ink);display:block}
+#head{position:absolute;top:20px;bottom:18px;width:2px;background:var(--ink);pointer-events:none}
+aside{grid-area:side;border-left:1px solid var(--rule);display:flex;flex-direction:column;overflow:hidden}
+.plans{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 16px 0}
+.plans button{display:block;text-align:left;padding:10px 12px;border-width:2px;line-height:1.35}
+.plans button[aria-pressed=true]{border-color:var(--ink)}.plans button[aria-pressed=false]{color:var(--soft)}
+.plans strong{display:block}.plans em{display:block;font-style:normal;font-size:30px;font-weight:800;line-height:1.15}.plans small{font-size:14px;display:block}
+.why{padding:10px 16px 12px;font-size:14px;color:var(--soft);border-bottom:1px solid var(--rule)}.why b{color:var(--ink)}
+.why label{display:flex;gap:8px;align-items:center;margin-top:8px;color:var(--ink)}.why select{flex:1}
+.tabs{display:flex;border-bottom:1px solid var(--rule);padding:0 8px}.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;min-height:44px;background:none}
+.tabs button[aria-selected=true]{border-color:var(--ink);font-weight:700}
+.list{overflow-y:auto;flex:1;padding:0 16px 16px}
+.item{border-bottom:1px solid var(--rule);padding:12px 0}.item.on{background:light-dark(#eef4f7,#1b2428);margin:0 -16px;padding:12px 16px}
+.item>div:first-child{display:flex;gap:10px;align-items:center}.item .pick{flex:1;text-align:left;border:0;background:none;padding:0;line-height:1.3;min-height:40px}
+.item small{color:var(--soft);font-size:14px;display:block}.item .x{font-size:14px;min-height:32px;padding:2px 10px}
+.puck{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px}
+.num{flex:none;width:28px;height:28px;border:3px solid;border-radius:6px;display:grid;place-items:center;font-weight:800;font-size:14px}
+ol{list-style:none;margin:6px 0 0;padding:0;font-size:14px}li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;padding:2px 0}
+li.done{color:var(--soft)}li time{font-weight:700;font-variant-numeric:tabular-nums}
+.edit{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;font-size:14px}.edit input{width:100%;min-height:40px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);padding:4px 8px;font-size:16px}
+.late{color:var(--bad);font-weight:700}
+.foot{font-size:13px;color:var(--soft);padding:12px 0 0}
+@media(max-width:1000px){.app{height:auto;grid-template:"head" auto "map" min(58vh,560px) "time" auto "side" auto/minmax(0,1fr)}aside{border-left:0;border-top:1px solid var(--rule)}.list{overflow:visible}header h1{flex-basis:100%}}
+@media(max-width:480px){.plans em{font-size:26px}button,select{padding-inline:10px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>GTA dispatch map</h1>
+    <button id="addOrder" class="primary">Add order</button>
+    <button id="addDriver">Add driver</button>
+    <button id="undo">Undo</button>
+    <button id="shuffle">Shuffle</button>
+    <button id="reset">Reset</button>
+  </header>
+  <section class="map" aria-label="Map of drivers, pickups and drop-offs">
+    <canvas id="base"></canvas><canvas id="top"></canvas>
+    <div id="tell" role="status" hidden><span></span><button id="cancel">Cancel</button></div>
+    <div id="tip" hidden></div>
+    <div class="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">&minus;</button><button id="fit" aria-label="Show the whole plan">Fit</button></div>
+    <div class="credit">Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></div>
+  </section>
+  <section class="time" aria-label="Timeline">
+    <div class="bar"><button id="play" class="primary">Play</button><span id="clock">11:00</span><span id="now"></span></div>
+    <div class="scroll"><div class="gantt">
+      <div class="row" style="height:20px"><span></span><div class="track" style="height:20px"><input id="seek" type="range" min="0" step="0.1" value="0" aria-label="Time"></div></div>
+      <div id="rows"></div><div id="head"></div>
+    </div></div>
+  </section>
+  <aside>
+    <div class="plans" id="plans"></div>
+    <div class="why"><p id="proof" role="status">Working out the best plan…</p>
+      <label for="goal">Aim for <select id="goal"><option value="0.01">fastest deliveries</option><option value="1">a balance with less driving</option></select></label></div>
+    <div class="tabs" role="tablist"><button id="tabDrivers" role="tab" aria-selected="true">Drivers</button><button id="tabOrders" role="tab" aria-selected="false">Orders</button></div>
+    <div class="list"><div id="list"></div>
+      <p class="foot">Orders and drivers are made up. Each driver carries up to three orders and spends two minutes at every stop. Drive times assume 80% of the speed limit on highways and 55 to 60% on streets, without live traffic. “One at a time” is the service’s current rule (nearest free driver, one order each), run on these roads without its 10 km pickup limit.</p></div>
+  </aside>
+</div>
+<script src="map.js"></script>
+<script src="roads.js"></script>
+<script src="solver.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const roads = gtaRoads(GTA_MAP), solver = gtaSolver;
+const places = GTA_MAP.places.map(([name, kind, lat, lon]) => { const [x, y] = roads.project(lat, lon); return { name, kind, x, y }; });
+const signs = GTA_MAP.signs.map(([label, lat, lon]) => { const [x, y] = roads.project(lat, lon); return { label, x, y }; });
+const NAMES = ['Amara', 'Ben', 'Chloe', 'Dev', 'Elena', 'Farid'];
+const MAX_ORDERS = 16, MAX_DRIVERS = 6, CAPACITY = 3, SERVICE = 2, OPEN = 11 * 60;
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const clock = (t) => { const m = Math.round(OPEN + t), h = Math.floor(m / 60) % 24; return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')}`; };
+const field = (t) => { const m = Math.round(OPEN + t); return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+const probe = document.createElement('i'); probe.hidden = true; document.body.append(probe);
+const css = (name) => { probe.style.color = `var(--${name})`; return getComputedStyle(probe).color; }; // canvas needs resolved colours
+const onColor = (k) => (k === 0 || k === 5 ? '#fff' : '#0b0b0b');
+
+// ---- scenario: what the dispatcher can edit ------------------------------------
+const place = (name) => places.find((p) => p.name === name);
+const spot = (p) => { const { node } = roads.nearest(p.x, p.y); return { node, x: roads.pos[2 * node], y: roads.pos[2 * node + 1], name: p.name || near(p.x, p.y) }; };
+function near(x, y) {
+  let best = null, d = Infinity;
+  for (const p of places) { const q = (p.x - x) ** 2 + (p.y - y) ** 2; if (q < d) { d = q; best = p; } }
+  return best.name;
+}
+function sample() {
+  const orders = [
+    ['Kensington Market', 'Leslieville', 10, 70], ['St. Lawrence', 'Leaside', 0, 60], ['City Centre', 'Port Credit', 15, 75],
+    ['Unionville', 'Agincourt', 20, 80], ['Liberty Village', 'Mimico', 25, 85], ['Scarborough', 'Rouge Hill', 5, 65],
+    ['Vaughan Metropolitan Centre', 'Richmond Hill', 30, 105], ['Malton', 'Bramalea', 10, 70], ['North York City Centre', 'Don Mills', 35, 95],
+    ['Greektown', 'The Beaches', 20, 80], ['Cooksville', 'Islington', 40, 115], ['Thornhill', 'Markham Village', 15, 90],
+    ['Yorkville', 'High Park', 45, 105], ['Weston', 'Woodbridge', 30, 105]];
+  return {
+    orders: orders.map(([a, b, ready, due], i) => ({ id: i + 1, from: spot(place(a)), to: spot(place(b)), ready, due })),
+    drivers: ['Entertainment District', 'Erindale', 'Milliken', 'Downsview', 'Rexdale'].map((p, i) => ({ slot: i, at: spot(place(p)) })),
+  };
+}
+function shuffled() {
+  const towns = places.filter((p) => p.x > 4 && p.x < roads.width - 3 && p.y > 8 && p.y < roads.height - 6);
+  const any = () => towns[Math.floor(Math.random() * towns.length)];
+  const orders = [];
+  while (orders.length < 14) {
+    const a = any(), b = any(), d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (d < 3 || d > 18) continue;
+    const ready = 5 * Math.floor(Math.random() * 10);
+    orders.push({ id: orders.length + 1, from: spot(a), to: spot(b), ready, due: ready + 5 * Math.round((55 + d * 1.2) / 5) });
+  }
+  return { orders, drivers: Array.from({ length: 5 }, (_, i) => ({ slot: i, at: spot(any()) })) };
+}
+const KEY = 'gta-dispatch-map-1';
+const valid = (s) => s?.orders?.length > 0 && s.orders.length <= MAX_ORDERS && s.drivers?.length > 0 && s.drivers.length <= MAX_DRIVERS
+  && [...s.orders.flatMap((o) => [o.from, o.to]), ...s.drivers.map((d) => d.at)].every((p) => p.node < roads.nodeCount);
+const stored = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+
+let state, goal = 0.01, plan = 'best', plans = {}, solving = false, time = 0, playing = false, end = 60;
+let picked = null;            // {order: id} or {driver: slot}
+let tab = 'drivers', mode = null, draft = null;
+const history = [];
+
+function change(fn) {
+  history.push(JSON.stringify(state)); if (history.length > 50) history.shift();
+  fn(); solve();
+}
+
+// ---- solving -------------------------------------------------------------------
+const trees = new Map();
+const tree = (node) => {
+  let t = trees.get(node);
+  if (!t) { if (trees.size > 120) trees.clear(); trees.set(node, (t = roads.from(node))); }
+  return t;
+};
+let worker = null;
+function runExact(inst) {
+  worker?.terminate();
+  return new Promise((done) => {
+    try {
+      const code = `const S=(${gtaSolverFactory})();onmessage=(e)=>postMessage(S.exact(e.data))`;
+      worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+      worker.onmessage = (e) => done(e.data);
+      worker.onerror = () => done(solver.exact(inst));
+      worker.postMessage(inst);
+    } catch { done(solver.exact(inst)); }
+  });
+}
+let ticket = 0, solved = null;
+async function solve() {
+  const mine = ++ticket;
+  try { localStorage.setItem(KEY, JSON.stringify({ state, goal })); } catch { /* private window */ }
+  solving = true; status(); $('undo').disabled = !history.length;
+  $('addOrder').disabled = state.orders.length >= MAX_ORDERS; $('addDriver').disabled = state.drivers.length >= MAX_DRIVERS;
+  await new Promise((r) => setTimeout(r));
+  if (mine !== ticket) return;
+  const { orders, drivers } = state, n = orders.length;
+  const nodes = [...orders.map((o) => o.from.node), ...orders.map((o) => o.to.node)];
+  const times = (node) => { const t = tree(node).time; return nodes.map((b) => t[b]); };
+  const inst = {
+    n, drivers: drivers.length, capacity: CAPACITY, service: SERVICE, latenessWeight: 2, driveWeight: goal,
+    ready: orders.map((o) => o.ready), deadline: orders.map((o) => o.due),
+    start: drivers.map((d) => times(d.at.node)), travel: nodes.map(times),
+  };
+  const best = await runExact(inst);
+  if (mine !== ticket) return;
+  const today = solver.oneAtATime(inst);
+  plans = { best: detail(inst, best), today: detail(inst, today) };
+  solved = { inst, best, today };
+  end = Math.ceil(Math.max(plans.best.finish, plans.today.finish) / 5) * 5;
+  solving = false;
+  $('seek').max = end; time = Math.min(time, end);
+  if (picked?.order && !orders.some((o) => o.id === picked.order) || picked?.driver >= 0 && !drivers.some((d) => d.slot === picked.driver)) picked = null;
+  render();
+}
+/** Turn stop lists into timed legs with road geometry. */
+function detail(inst, result) {
+  const { orders, drivers } = state, n = orders.length, done = {};
+  let km = 0, finish = 0;
+  const routes = drivers.map((d, k) => {
+    const e = solver.evaluate(inst, k, result.routes[k]);
+    let from = d.at.node, mine = 0;
+    const legs = e.legs.map((leg) => {
+      const o = orders[leg.stop % n], pickup = leg.stop < n, to = (pickup ? o.from : o.to);
+      const road = roads.path(tree(from), to.node);
+      from = to.node; mine += road.km;
+      const f = (done[o.id] ??= { slot: d.slot });
+      if (pickup) { f.arrive = leg.arrive; f.picked = leg.leave; } else f.delivered = leg.leave;
+      return { ...leg, order: o, pickup, to, road };
+    });
+    km += mine; finish = Math.max(finish, e.finish);
+    return { slot: d.slot, at: d.at, legs, km: mine, finish: e.finish };
+  });
+  const waits = orders.map((o) => done[o.id].delivered - o.ready);
+  return { routes, done, km, finish, proven: result.proven, average: waits.reduce((a, b) => a + b, 0) / n,
+    late: orders.filter((o) => done[o.id].delivered > o.due + 1e-6).length };
+}
+const shown = () => plans[plan];
+
+// ---- side panel and timeline -----------------------------------------------------
+function status() {
+  $('proof').innerHTML = solving ? 'Working out the best plan…' : plans.best.proven
+    ? `<b>Proven best.</b> No other way to split and order these stops scores lower on total delivery time${goal === 1 ? ' plus driving time' : ''}, with every late minute counted three times.${goal === 1 ? '' : ' Driving only breaks ties.'}`
+    : '<b>Good, but not proven.</b> With this few drivers there are too many combinations to rule out in time. Add a driver or remove an order for a proven answer.';
+}
+function render() {
+  status();
+  $('plans').innerHTML = [['best', 'Best plan'], ['today', 'One at a time']].map(([id, name]) => {
+    const p = plans[id];
+    return `<button data-plan="${id}" aria-pressed="${plan === id}"><strong>${name}</strong><em>${Math.round(p.average)} min</em><small>average from ready to door</small><small>${p.late ? `${p.late} of ${state.orders.length} late` : 'None late'}</small><small>${Math.round(p.km)} km driven</small></button>`;
+  }).join('');
+  $('tabDrivers').textContent = `Drivers (${state.drivers.length})`; $('tabOrders').textContent = `Orders (${state.orders.length})`;
+  $('tabDrivers').setAttribute('aria-selected', tab === 'drivers'); $('tabOrders').setAttribute('aria-selected', tab === 'orders');
+  $('list').innerHTML = tab === 'drivers' ? driverList() : orderList();
+  gantt(); tick();
+}
+const puck = (s) => `<span class="puck" style="background:var(--c${s});color:${onColor(s)}">${NAMES[s][0]}</span>`;
+function driverList() {
+  return shown().routes.map((r) => `<div class="item ${picked?.driver === r.slot ? 'on' : ''}"><div>${puck(r.slot)}<button class="pick" data-driver="${r.slot}"><strong>${NAMES[r.slot]}</strong><small>${r.legs.length ? `${r.legs.length / 2} orders, ${Math.round(r.km)} km, done ${clock(r.finish)}` : 'Not needed'}</small></button>${state.drivers.length > 1 ? `<button class="x" data-drop-driver="${r.slot}" aria-label="Remove ${NAMES[r.slot]}">Remove</button>` : ''}</div>
+<ol><li><time>${clock(0)}</time><span>Start at ${esc(r.at.name)}</span></li>${r.legs.map((l) => { const wait = l.begin - l.arrive;
+    return `<li data-until="${l.leave}"><time>${clock(l.pickup ? l.begin : l.leave)}</time><span>${l.pickup ? 'Pick up' : 'Drop off'} ${l.order.id}, ${esc(l.to.name)}${l.pickup && wait >= 1 ? ` (waits ${Math.round(wait)} min)` : ''}${!l.pickup && l.leave > l.order.due + 1e-6 ? ` <span class="late">${Math.max(1, Math.round(l.leave - l.order.due))} min late</span>` : ''}</span></li>`; }).join('')}</ol></div>`).join('');
+}
+function orderList() {
+  const { done } = shown();
+  return state.orders.map((o) => { const f = done[o.id], late = f.delivered > o.due + 1e-6;
+    return `<div class="item ${picked?.order === o.id ? 'on' : ''}"><div><span class="num" style="border-color:var(--c${f.slot})">${o.id}</span><button class="pick" data-order="${o.id}"><strong>${esc(o.from.name)} to ${esc(o.to.name)}</strong><small>${NAMES[f.slot]} delivers ${clock(f.delivered)}, ${late ? `<span class="late">${Math.max(1, Math.round(f.delivered - o.due))} min late</span>` : `${Math.round(o.due - f.delivered)} min early`}</small></button>${state.orders.length > 1 ? `<button class="x" data-drop-order="${o.id}" aria-label="Remove order ${o.id}">Remove</button>` : ''}</div>
+<div class="edit"><label>Ready at<input type="time" id="ready-${o.id}" data-ready="${o.id}" value="${field(o.ready)}"></label><label>Promised by<input type="time" id="due-${o.id}" data-due="${o.id}" value="${field(o.due)}"></label></div></div>`; }).join('');
+}
+function gantt() {
+  const pct = (t) => (100 * t / end).toFixed(2) + '%', step = end > 150 ? 30 : 15;
+  $('rows').innerHTML = shown().routes.map((r) => `<div class="row"><b>${NAMES[r.slot]}</b><div class="track">${r.legs.map((l) =>
+    `<i style="left:${pct(l.depart)};width:${pct(l.arrive - l.depart)};background:var(--c${r.slot})"></i>${l.begin - l.arrive > 0.5 ? `<i class="wait" style="left:${pct(l.arrive)};width:${pct(l.begin - l.arrive)}"></i>` : ''}`).join('')}${r.legs.map((l) => {
+    const say = `${clock(l.begin)}: ${NAMES[r.slot]} ${l.pickup ? 'picks up' : 'drops off'} order ${l.order.id}, ${l.to.name}`;
+    return `<button class="chip ${l.pickup ? '' : 'd'}" data-order="${l.order.id}" data-at="${l.begin}" style="left:${pct(l.begin + 1)};border-color:var(--c${r.slot})" title="${esc(say)}" aria-label="${esc(say)}">${l.order.id}</button>`; }).join('')}</div></div>`).join('')
+    + `<div class="row axis"><span></span><div class="track">${Array.from({ length: Math.floor(end / step) + 1 }, (_, i) => `<span style="left:${pct(i * step)}">${clock(i * step)}</span>`).join('')}</div></div>`;
+}
+/** Everything that depends on the current time. */
+function tick() {
+  if (!shown()) return;
+  $('clock').textContent = clock(time); $('seek').value = time; $('seek').setAttribute('aria-valuetext', clock(time));
+  $('head').style.left = `calc(var(--l) + (100% - var(--l) - 12px) * ${time / end})`;
+  const f = Object.values(shown().done), out = f.filter((x) => x.delivered <= time).length, on = f.filter((x) => x.picked <= time && x.delivered > time).length;
+  $('now').textContent = `${out} delivered, ${on} on board, ${f.length - out - on} to pick up`;
+  for (const li of document.querySelectorAll('li[data-until]')) li.classList.toggle('done', +li.dataset.until <= time);
+  drawTop();
+}
+
+// ---- map -----------------------------------------------------------------------
+const base = $('base'), top_ = $('top'), bg = base.getContext('2d'), fg = top_.getContext('2d');
+let W = 0, H = 0, view = { x: 0, y: 0, s: 10 }; // screen = (km - view) * s
+const sx = (x) => (x - view.x) * view.s, sy = (y) => (y - view.y) * view.s;
+const layers = [new Path2D(), new Path2D(), new Path2D()];
+GTA_MAP.edges.forEach((e, i) => { const s = roads.shapes[i], p = layers[e[3]]; p.moveTo(s[0], s[1]); for (let j = 2; j < s.length; j += 2) p.lineTo(s[j], s[j + 1]); });
+const lake = new Path2D(), islands = new Path2D();
+roads.shore.forEach((c, i) => {
+  const closed = Math.hypot(c[0] - c[c.length - 2], c[1] - c[c.length - 1]) < 0.01;
+  if (i && !closed) return;
+  const p = i ? islands : lake;
+  p.moveTo(c[0], c[1]); for (let j = 2; j < c.length; j += 2) p.lineTo(c[j], c[j + 1]);
+  if (!i) { const west = c[0] < c[c.length - 2]; const far = [[roads.width + 60, roads.height + 60], [-60, roads.height + 60]]; for (const [x, y] of west ? far : far.reverse()) p.lineTo(x, y); }
+  p.closePath();
+});
+function drawBase() {
+  const r = devicePixelRatio || 1, { s } = view;
+  bg.setTransform(r, 0, 0, r, 0, 0); bg.fillStyle = css('land'); bg.fillRect(0, 0, W, H);
+  bg.setTransform(r * s, 0, 0, r * s, -view.x * s * r, -view.y * s * r);
+  bg.fillStyle = css('lake'); bg.fill(lake); bg.fillStyle = css('land'); bg.fill(islands);
+  bg.lineCap = bg.lineJoin = 'round';
+  const big = Math.min(2.4, Math.max(1, s / 14));
+  for (const [i, c, w] of [[2, 'street', 0.9], [1, 'main', 1.3], [0, 'hwy', 1.9]]) { bg.strokeStyle = css(c); bg.lineWidth = w * big / s; bg.stroke(layers[i]); }
+  bg.setTransform(r, 0, 0, r, 0, 0);
+  bg.textAlign = 'center'; bg.textBaseline = 'middle'; bg.lineJoin = 'round';
+  const taken = [];
+  const label = (text, x, y, font, ink, halo, pad = 4) => {
+    bg.font = font; const w = bg.measureText(text).width / 2 + pad, h = 10, box = [x - w, y - h, x + w, y + h];
+    if (box[0] < 0 || box[2] > W || box[1] < 0 || box[3] > H || taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) return;
+    taken.push(box); bg.lineWidth = 4; bg.strokeStyle = halo; bg.strokeText(text, x, y); bg.fillStyle = ink; bg.fillText(text, x, y);
+  };
+  const [lx, ly] = roads.project(43.545, -79.36);
+  label('Lake Ontario', sx(lx), sy(ly), '700 20px Overpass,sans-serif', css('lakeink'), css('lake'));
+  for (const p of places) if (p.kind === 'city') label(p.name, sx(p.x), sy(p.y), '700 16px Overpass,sans-serif', css('ink'), css('land'));
+  bg.font = '700 13px Overpass,sans-serif';
+  for (const g of signs) {
+    const x = sx(g.x), y = sy(g.y), w = bg.measureText(g.label).width / 2 + 5, b = [x - w, y - 9, x + w, y + 9];
+    if (b[0] < 0 || b[2] > W || b[1] < 0 || b[3] > H || taken.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
+    taken.push(b); bg.fillStyle = css('panel'); bg.strokeStyle = css('hwy'); bg.lineWidth = 1.5; bg.beginPath(); bg.roundRect(x - w, y - 9, 2 * w, 18, 4); bg.fill(); bg.stroke();
+    bg.font = '700 13px Overpass,sans-serif'; bg.fillStyle = css('soft'); bg.fillText(g.label, x, y + 1);
+  }
+  if (s > 22) for (const p of places) if (p.kind !== 'city') label(p.name, sx(p.x), sy(p.y), '400 13px Overpass,sans-serif', css('soft'), css('land'), 8);
+}
+/** Where a driver is at time t. */
+function locate(r, t) {
+  let last = { x: r.at.x, y: r.at.y, angle: null, note: '' };
+  for (const l of r.legs) {
+    const { road } = l;
+    if (t < l.arrive) {
+      const u = Math.max(0, t - l.depart); let i = 1;
+      while (i < road.t.length - 1 && road.t[i] < u) i++;
+      if (road.t.length < 2) return last;
+      const f = Math.min(1, Math.max(0, (u - road.t[i - 1]) / (road.t[i] - road.t[i - 1] || 1)));
+      return { x: road.x[i - 1] + f * (road.x[i] - road.x[i - 1]), y: road.y[i - 1] + f * (road.y[i] - road.y[i - 1]), angle: Math.atan2(road.y[i] - road.y[i - 1], road.x[i] - road.x[i - 1]), note: '' };
+    }
+    last = { x: l.to.x, y: l.to.y, angle: null, note: '' };
+    if (t < l.leave) return { ...last, note: t < l.begin - 0.5 ? `waits ${Math.ceil(l.begin - t)} min` : '' };
+  }
+  return last;
+}
+let spots = []; // clickable things on screen: {x, y, r, kind, id, spot}
+function drawTop() {
+  const r = devicePixelRatio || 1, p = shown(), c = fg;
+  c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, W, H); spots = [];
+  if (!p) return;
+  const ink = css('ink'), panel = css('panel'), hues = NAMES.map((_, k) => css(`c${k}`));
+  const focus = picked?.driver ?? (picked?.order ? p.done[picked.order]?.slot : null);
+  const dim = (slot) => focus != null && slot !== focus;
+  c.lineJoin = c.lineCap = 'round';
+  const trace = (road, a, b) => { // points between minutes a and b of a leg
+    c.beginPath(); let open = false;
+    for (let i = 0; i < road.t.length; i++) {
+      const t = road.t[i];
+      if (i && t > a && road.t[i - 1] < a) { const f = (a - road.t[i - 1]) / (t - road.t[i - 1]); c.moveTo(sx(road.x[i - 1] + f * (road.x[i] - road.x[i - 1])), sy(road.y[i - 1] + f * (road.y[i] - road.y[i - 1]))); open = true; }
+      if (t < a) continue;
+      if (t > b) { if (i && open) { const f = (b - road.t[i - 1]) / (t - road.t[i - 1]); c.lineTo(sx(road.x[i - 1] + f * (road.x[i] - road.x[i - 1])), sy(road.y[i - 1] + f * (road.y[i] - road.y[i - 1]))); } break; }
+      open ? c.lineTo(sx(road.x[i]), sy(road.y[i])) : c.moveTo(sx(road.x[i]), sy(road.y[i])); open = true;
+    }
+  };
+  const order = [...p.routes].sort((a, b) => (b.slot !== focus) - (a.slot !== focus));
+  for (const route of order) {
+    const off = (route.slot - 2) * 1.6;
+    c.save(); c.translate(off, off);
+    for (const l of route.legs) {
+      const u = Math.min(l.road.minutes, Math.max(0, time - l.depart)), quiet = dim(route.slot);
+      if (u > 0) { trace(l.road, 0, u); c.globalAlpha = quiet ? 0.12 : 0.4; c.strokeStyle = hues[route.slot]; c.lineWidth = 3; c.stroke(); }
+      if (u < l.road.minutes) {
+        trace(l.road, u, Infinity); c.globalAlpha = quiet ? 0.15 : 1;
+        if (!quiet) { c.strokeStyle = panel; c.lineWidth = 7; c.stroke(); }
+        c.strokeStyle = hues[route.slot]; c.lineWidth = 4; c.stroke();
+        if (!quiet) chevrons(c, l.road, u, onColor(route.slot));
+      }
+    }
+    c.restore();
+  }
+  const boxes = [], room = (b) => !boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const route of p.routes) { // where each driver starts
+    const x = sx(route.at.x), y = sy(route.at.y);
+    c.globalAlpha = dim(route.slot) ? 0.3 : 1; c.fillStyle = hues[route.slot]; c.strokeStyle = panel; c.lineWidth = 2;
+    c.save(); c.translate(x, y); c.rotate(Math.PI / 4); c.beginPath(); c.rect(-6, -6, 12, 12); c.fill(); c.stroke(); c.restore();
+    spots.push({ x, y, r: 14, kind: 'start', id: route.slot });
+  }
+  const marks = state.orders.flatMap((o) => [{ o, pickup: false, at: o.to }, { o, pickup: true, at: o.from }]);
+  for (const m of marks) {
+    const f = p.done[m.o.id], x = sx(m.at.x), y = sy(m.at.y), over = m.pickup ? f.picked <= time : f.delivered <= time;
+    c.globalAlpha = dim(f.slot) || (picked?.order && picked.order !== m.o.id) ? 0.3 : over ? 0.55 : 1;
+    c.beginPath(); const cy = m.pickup ? y : y - 17;
+    if (m.pickup) c.roundRect(x - 11, y - 11, 22, 22, 5);
+    else { c.arc(x, cy, 11, Math.PI * 0.78, Math.PI * 0.22); c.lineTo(x, y); c.closePath(); }
+    c.fillStyle = panel; c.fill(); c.strokeStyle = hues[f.slot]; c.lineWidth = 3; c.stroke();
+    c.fillStyle = ink; c.font = '800 13px Overpass,sans-serif'; c.fillText(over && !m.pickup ? '✓' : m.o.id, x, cy + 1);
+    m.x = x; m.y = cy; m.alpha = c.globalAlpha; boxes.push([x - 13, cy - 13, x + 13, cy + 13]);
+    spots.push({ x, y: cy, r: 15, kind: m.pickup ? 'from' : 'to', id: m.o.id });
+  }
+  const cars = p.routes.map((route) => ({ route, ...locate(route, time) }));
+  for (const k of cars) boxes.push([sx(k.x) - 15, sy(k.y) - 15, sx(k.x) + 15, sy(k.y) + 15]);
+  c.font = '700 13px Overpass,sans-serif';
+  for (const m of marks) { // ready times
+    if (!m.pickup || p.done[m.o.id].picked <= time) continue;
+    const text = `ready ${clock(m.o.ready)}`, w = c.measureText(text).width / 2 + 6;
+    const at = [[m.x, m.y + 22], [m.x + w + 14, m.y], [m.x - w - 14, m.y], [m.x, m.y - 22]].find(([x, y]) => room([x - w, y - 9, x + w, y + 9]));
+    if (!at) continue;
+    boxes.push([at[0] - w, at[1] - 9, at[0] + w, at[1] + 9]);
+    const soon = time < m.o.ready;
+    c.globalAlpha = m.alpha; c.fillStyle = soon ? ink : panel; c.strokeStyle = ink; c.lineWidth = 1;
+    c.beginPath(); c.roundRect(at[0] - w, at[1] - 9, 2 * w, 18, 5); c.fill(); if (!soon) c.stroke();
+    c.fillStyle = soon ? panel : ink; c.fillText(text, at[0], at[1] + 1);
+  }
+  for (const { route, x: kx, y: ky, angle, note } of cars) {
+    const x = sx(kx), y = sy(ky), k = route.slot;
+    c.globalAlpha = dim(k) ? 0.35 : 1; c.fillStyle = hues[k]; c.strokeStyle = ink; c.lineWidth = 2;
+    if (angle !== null) { c.save(); c.translate(x, y); c.rotate(angle); c.beginPath(); c.moveTo(21, 0); c.lineTo(9, -9); c.lineTo(9, 9); c.closePath(); c.fillStyle = ink; c.fill(); c.restore(); }
+    c.beginPath(); c.arc(x, y, 13, 0, 7); c.fillStyle = hues[k]; c.fill(); c.stroke();
+    c.fillStyle = onColor(k); c.font = '800 15px Overpass,sans-serif'; c.fillText(NAMES[k][0], x, y + 1);
+    if (note) { c.font = '700 13px Overpass,sans-serif'; const w = c.measureText(note).width / 2 + 6; c.fillStyle = panel; c.strokeStyle = hues[k]; c.beginPath(); c.roundRect(x - w, y - 36, 2 * w, 18, 5); c.fill(); c.stroke(); c.fillStyle = ink; c.fillText(note, x, y - 26); }
+    spots.push({ x, y, r: 14, kind: 'driver', id: k });
+  }
+  c.globalAlpha = 1;
+  if (draft) { c.fillStyle = panel; c.strokeStyle = ink; c.lineWidth = 3; c.beginPath(); c.roundRect(sx(draft.x) - 11, sy(draft.y) - 11, 22, 22, 5); c.fill(); c.stroke(); }
+  if (drag?.moved && drag.hit) { c.strokeStyle = ink; c.lineWidth = 3; c.beginPath(); c.arc(drag.x, drag.y, 18, 0, 7); c.stroke(); }
+}
+function chevrons(c, road, from, tint) {
+  let gone = 45; c.strokeStyle = tint; c.lineWidth = 1.6;
+  for (let i = 1; i < road.t.length; i++) {
+    const x0 = sx(road.x[i - 1]), y0 = sy(road.y[i - 1]), dx = sx(road.x[i]) - x0, dy = sy(road.y[i]) - y0, d = Math.hypot(dx, dy);
+    if (road.t[i] < from || !d) continue;
+    for (gone += d; gone >= 70; gone -= 70) {
+      const f = 1 - (gone - 70) / d; if (f < 0) continue;
+      c.save(); c.translate(x0 + f * dx, y0 + f * dy); c.rotate(Math.atan2(dy, dx)); c.beginPath(); c.moveTo(-2, -2.6); c.lineTo(1.2, 0); c.lineTo(-2, 2.6); c.stroke(); c.restore();
+    }
+  }
+}
+const redraw = () => { drawBase(); drawTop(); };
+let moved = false; // true once the person has panned or zoomed
+function fit() {
+  moved = false;
+  const pts = [...state.orders.flatMap((o) => [o.from, o.to]), ...state.drivers.map((d) => d.at)];
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), pad = W < 500 ? 30 : 56;
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  view.s = Math.min((W - 2 * pad) / Math.max(x1 - x0, 2), (H - 2 * pad) / Math.max(y1 - y0, 2), 60);
+  view.x = (x0 + x1) / 2 - W / 2 / view.s; view.y = (y0 + y1) / 2 - H / 2 / view.s;
+  redraw();
+}
+function zoom(f, x = W / 2, y = H / 2) {
+  const s = Math.min(160, Math.max(4, view.s * f)), kx = view.x + x / view.s, ky = view.y + y / view.s;
+  view = { s, x: kx - x / s, y: ky - y / s }; moved = true; redraw();
+}
+const sizer = new ResizeObserver(() => {
+  const b = top_.getBoundingClientRect(), r = devicePixelRatio || 1;
+  if (!b.width || !b.height) return;
+  const cx = view.x + W / 2 / view.s, cy = view.y + H / 2 / view.s;
+  W = b.width; H = b.height;
+  for (const c of [base, top_]) { c.width = Math.round(W * r); c.height = Math.round(H * r); }
+  if (!state) return;
+  if (!moved) fit(); else { view.x = cx - W / 2 / view.s; view.y = cy - H / 2 / view.s; redraw(); }
+});
+
+// ---- pointer: pan, pinch, drag stops, pick points ---------------------------------
+let drag = null; const fingers = new Map();
+const point = (e) => { const b = top_.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+const hitAt = (x, y) => [...spots].reverse().find((s) => Math.hypot(s.x - x, s.y - y) <= s.r);
+top_.addEventListener('pointerdown', (e) => {
+  const [x, y] = point(e); fingers.set(e.pointerId, [x, y]); top_.setPointerCapture(e.pointerId); $('tip').hidden = true;
+  drag = fingers.size === 1 ? { x, y, x0: x, y0: y, hit: mode ? null : hitAt(x, y), moved: false } : null;
+});
+top_.addEventListener('pointermove', (e) => {
+  const [x, y] = point(e);
+  if (fingers.size === 2 && fingers.has(e.pointerId)) {
+    const [a, b] = [...fingers.values()], before = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    fingers.set(e.pointerId, [x, y]);
+    const [p, q] = [...fingers.values()];
+    zoom(Math.hypot(p[0] - q[0], p[1] - q[1]) / (before || 1), (p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+    return;
+  }
+  if (!drag) return hover(x, y);
+  fingers.set(e.pointerId, [x, y]);
+  if (!drag.moved && Math.hypot(x - drag.x0, y - drag.y0) < 5) return;
+  drag.moved = true;
+  if (drag.hit && drag.hit.kind !== 'driver') { drag.x = x; drag.y = y; drawTop(); }
+  else { moved = true; view.x -= (x - drag.x) / view.s; view.y -= (y - drag.y) / view.s; drag.x = x; drag.y = y; redraw(); }
+});
+const lift = (e) => {
+  fingers.delete(e.pointerId);
+  const d = drag; drag = null;
+  if (!d || e.type === 'pointercancel') return drawTop();
+  const km = { x: view.x + d.x / view.s, y: view.y + d.y / view.s };
+  if (d.moved) {
+    if (d.hit && d.hit.kind !== 'driver') change(() => {
+      const s = spot(km);
+      if (d.hit.kind === 'start') state.drivers.find((v) => v.slot === d.hit.id).at = s;
+      else state.orders.find((o) => o.id === d.hit.id)[d.hit.kind] = s;
+    });
+  } else if (mode) placePoint(km);
+  else select(d.hit ? (d.hit.kind === 'from' || d.hit.kind === 'to' ? { order: d.hit.id } : { driver: d.hit.id }) : null);
+};
+top_.addEventListener('pointerup', lift); top_.addEventListener('pointercancel', lift);
+top_.addEventListener('pointerleave', () => { $('tip').hidden = true; });
+top_.addEventListener('wheel', (e) => { e.preventDefault(); const [x, y] = point(e); zoom(Math.exp(-e.deltaY * 0.0015), x, y); }, { passive: false });
+function hover(x, y) {
+  const h = mode ? null : hitAt(x, y), tip = $('tip');
+  top_.classList.toggle('hot', !!h); tip.hidden = !h;
+  if (!h) return;
+  const p = shown();
+  if (h.kind === 'from' || h.kind === 'to') {
+    const o = state.orders.find((v) => v.id === h.id), f = p.done[o.id];
+    tip.textContent = h.kind === 'from' ? `Order ${o.id} pickup, ${o.from.name}. Ready ${clock(o.ready)}, ${NAMES[f.slot]} leaves with it ${clock(f.picked)}.`
+      : `Order ${o.id} drop-off, ${o.to.name}. Promised by ${clock(o.due)}, delivered ${clock(f.delivered)} by ${NAMES[f.slot]}.`;
+  } else { const v = p.routes.find((q) => q.slot === h.id); tip.textContent = h.kind === 'start' ? `${NAMES[h.id]} starts here, ${v.at.name}. Drag to move.` : `${NAMES[h.id]}: ${v.legs.length / 2} orders, ${Math.round(v.km)} km`; }
+  tip.style.left = Math.min(Math.max(8, x + 16), Math.max(8, W - 250)) + 'px';
+  tip.style.top = (y > H - 110 ? y - 84 : y + 18) + 'px';
+}
+function select(what) {
+  picked = what; if (what?.order) tab = 'orders'; else if (what) tab = 'drivers';
+  render();
+  if (innerWidth > 1000) document.querySelector('.item.on')?.scrollIntoView({ block: 'nearest' });
+}
+function setMode(m, text) {
+  mode = m; if (!m) draft = null;
+  $('tell').hidden = !m; $('tell').firstElementChild.textContent = text || ''; top_.classList.toggle('add', !!m); drawTop();
+}
+function placePoint(km) {
+  if (mode === 'driver') { setMode(null); return change(() => { const slot = NAMES.findIndex((_, i) => !state.drivers.some((d) => d.slot === i)); state.drivers.push({ slot, at: spot(km) }); state.drivers.sort((a, b) => a.slot - b.slot); }); }
+  if (mode === 'from') { draft = spot(km); return setMode('to', 'Now click the drop-off point'); }
+  const from = draft, to = spot(km); setMode(null);
+  change(() => {
+    const id = Array.from({ length: MAX_ORDERS }, (_, i) => i + 1).find((i) => !state.orders.some((o) => o.id === i));
+    state.orders.push({ id, from, to, ready: 15, due: 75 }); state.orders.sort((a, b) => a.id - b.id);
+    picked = { order: id }; tab = 'orders';
+  });
+}
+
+// ---- controls ------------------------------------------------------------------
+$('addOrder').onclick = () => { setMode('from', 'Click the pickup point'); };
+$('addDriver').onclick = () => setMode('driver', 'Click where the driver starts');
+$('cancel').onclick = () => setMode(null);
+addEventListener('keydown', (e) => { if (e.key === 'Escape') mode ? setMode(null) : picked && select(null); });
+$('undo').onclick = () => { if (history.length) { state = JSON.parse(history.pop()); solve(); } };
+const swap = (make) => { picked = null; time = 0; change(() => { state = make(); }); fit(); };
+$('shuffle').onclick = () => swap(shuffled); $('reset').onclick = () => swap(sample);
+$('in').onclick = () => zoom(1.4); $('out').onclick = () => zoom(1 / 1.4); $('fit').onclick = fit;
+$('goal').onchange = (e) => { goal = +e.target.value; solve(); };
+$('tabDrivers').onclick = () => { tab = 'drivers'; render(); }; $('tabOrders').onclick = () => { tab = 'orders'; render(); };
+$('plans').onclick = (e) => { const b = e.target.closest('[data-plan]'); if (b) { plan = b.dataset.plan; render(); $('plans').querySelector(`[data-plan=${plan}]`).focus(); } };
+$('rows').onclick = (e) => { const b = e.target.closest('[data-order]'); if (b) { time = +b.dataset.at; setPlay(false); select({ order: +b.dataset.order }); } };
+$('list').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.order) select(picked?.order === +d.order ? null : { order: +d.order });
+  else if (d.driver) select(picked?.driver === +d.driver ? null : { driver: +d.driver });
+  else if (d.dropOrder) change(() => { state.orders = state.orders.filter((o) => o.id !== +d.dropOrder); });
+  else if (d.dropDriver) change(() => { state.drivers = state.drivers.filter((v) => v.slot !== +d.dropDriver); });
+};
+$('list').addEventListener('change', (e) => {
+  const { ready, due } = e.target.dataset, id = +(ready || due), m = /^(\d+):(\d+)/.exec(e.target.value);
+  if (!id) return;
+  if (!m) return render();
+  const t = Math.min(240, Math.max(0, m[1] * 60 + +m[2] - OPEN));
+  change(() => { const o = state.orders.find((v) => v.id === id); if (ready) { o.due = Math.max(t + 5, o.due + t - o.ready); o.ready = t; } else o.due = Math.max(o.ready + 5, t); picked = { order: id }; });
+});
+$('seek').oninput = (e) => { time = +e.target.value; setPlay(false); tick(); };
+let before = 0;
+function setPlay(on) { playing = on; $('play').textContent = on ? 'Pause' : 'Play'; before = 0; if (on) requestAnimationFrame(frame); }
+function frame(now) {
+  if (!playing) return;
+  if (before && !solving) time = Math.min(end, time + Math.min(100, now - before) / 1000 * 2.5); // 2.5 minutes a second
+  before = now; tick();
+  time >= end ? setPlay(false) : requestAnimationFrame(frame);
+}
+$('play').onclick = () => { if (!playing && time >= end) time = 0; setPlay(!playing); };
+
+function start(saved) {
+  const s = [saved, stored()].find((v) => valid(v?.state));
+  state = s?.state || sample(); goal = s?.goal === 1 ? 1 : 0.01; $('goal').value = String(goal);
+  sizer.observe(top_); solve().then(() => { if (!still && !saved) setPlay(true); });
+  document.fonts?.ready.then(() => W && redraw());
+}
+const themes = new MutationObserver(() => W && redraw());
+themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => W && redraw());
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ state, goal }));
+hot?.ready ? hot.ready(start) : start(hot?.data);
+globalThis.gtaDemo = { get plans() { return plans; }, get state() { return state; }, get solved() { return solved; }, get solving() { return solving; }, spots: () => spots }; // for tools/gta_demo checks
+}
+</script>
+</body>
+</html>

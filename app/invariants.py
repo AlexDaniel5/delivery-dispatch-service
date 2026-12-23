@@ -11,6 +11,7 @@ courier within the assignment radius (the "fleet deadlock" of audit D17).
 from __future__ import annotations
 
 from collections import Counter
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -46,6 +47,11 @@ def check_invariants(
                 )
         elif o.status in DISPATCHABLE_STATES and o.courier_id is not None:
             problems.append(f"order {o.id} is {o.status.value} but has courier {o.courier_id}")
+        if o.planned_courier_id is not None and o.status not in DISPATCHABLE_STATES:
+            problems.append(
+                f"order {o.id} is {o.status.value} but still has a tentative plan "
+                f"({o.planned_courier_id})"
+            )
 
     for cid, n in active_by_courier.items():
         if n > 1:
@@ -84,6 +90,13 @@ def check_invariants(
         for o in orders.values():
             if o.status not in DISPATCHABLE_STATES:
                 continue
+            # The planned policy may deliberately hold an order for a better
+            # courier (a busy one finishing nearby, or until the food is
+            # nearly ready). That is a decision, recorded as a tentative
+            # plan, and bounded by planned_max_hold_minutes. An order with no
+            # plan waiting beside an idle courier is still a deadlock.
+            if settings.dispatch_policy == "planned" and o.planned_courier_id is not None:
+                continue
             for c in idle:
                 d = haversine_km(c.lat, c.lon, o.pickup_lat, o.pickup_lon)
                 if d <= settings.assignment_radius_km:
@@ -94,11 +107,30 @@ def check_invariants(
     return problems
 
 
+def check_invariants_snapshot(session: Session, **kwargs: Any) -> list[str]:
+    """``check_invariants`` over one consistent snapshot.
+
+    The checks read several tables in separate statements. Under READ
+    COMMITTED a commit between two of them (an assignment, a delivery) looks
+    like a violation on a live system, e.g. "pending but the last event says
+    assigned" (tools/audit/scale FINDINGS 6). REPEATABLE READ on PostgreSQL
+    makes every statement see the same snapshot; SQLite transactions are
+    already serializable.
+    """
+    session.rollback()
+    if session.get_bind().dialect.name == "postgresql":
+        session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    try:
+        return check_invariants(session, **kwargs)
+    finally:
+        session.rollback()
+
+
 def main() -> int:
     from app.database import SessionLocal
 
     with SessionLocal() as session:
-        problems = check_invariants(session)
+        problems = check_invariants_snapshot(session)
     for p in problems:
         print(p)
     print(f"{len(problems)} violation(s)")

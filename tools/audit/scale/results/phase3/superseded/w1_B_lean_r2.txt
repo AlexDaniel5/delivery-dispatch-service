@@ -1,0 +1,49 @@
+# start 2026-12-22T01:20:32-05:00 load: 7.75 16.14 14.84 app_diff_sha256: 45873ed5bfefc5c1
+# args: --mode http --workers 8 --pool-size 4 --max-overflow 2 --couriers 2000 --orders-per-s 10 --ping-interval 30 --steps 2,3,4,6 --step-s 30 --history 100000 --release-conn --lock global --create-split --no-pre-ping
+seeded 2000 couriers (1200 busy), 100000 historic orders in 4.2s
+Traceback (most recent call last):
+  File "/home/user/general/projects/delivery-dispatch-service/tools/audit/scale/_workload.py", line 610, in run
+    await asyncio.sleep(0.002)
+  File "/usr/lib/python3.14/asyncio/tasks.py", line 702, in sleep
+    return await future
+           ^^^^^^^^^^^^
+asyncio.exceptions.CancelledError
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/user/general/projects/delivery-dispatch-service/tools/audit/scale/__main__.py", line 180, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/home/user/general/projects/delivery-dispatch-service/tools/audit/scale/__main__.py", line 154, in main
+    dump(run_load(args, url), args.json)
+         ~~~~~~~~^^^^^^^^^^^
+  File "/home/user/general/projects/delivery-dispatch-service/tools/audit/scale/_load.py", line 196, in run_load
+    steps = asyncio.run(runner.run())
+  File "/usr/lib/python3.14/asyncio/runners.py", line 204, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "/usr/lib/python3.14/asyncio/runners.py", line 127, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/usr/lib/python3.14/asyncio/base_events.py", line 706, in run_until_complete
+    self.run_forever()
+    ~~~~~~~~~~~~~~~~^^
+  File "/usr/lib/python3.14/asyncio/base_events.py", line 677, in run_forever
+    self._run_once()
+    ~~~~~~~~~~~~~~^^
+  File "/usr/lib/python3.14/asyncio/base_events.py", line 2057, in _run_once
+    handle._run()
+    ~~~~~~~~~~~^^
+  File "/usr/lib/python3.14/asyncio/events.py", line 94, in _run
+    self._context.run(self._callback, *self._args)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/general/projects/delivery-dispatch-service/tools/audit/scale/_workload.py", line 617, in run
+    await asyncio.wait(tasks, timeout=60)
+  File "/usr/lib/python3.14/asyncio/tasks.py", line 426, in wait
+    fs = set(fs)
+  File "/usr/lib/python3.14/asyncio/runners.py", line 166, in _on_sigint
+    raise KeyboardInterrupt()
+KeyboardInterrupt

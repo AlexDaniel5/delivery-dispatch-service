@@ -12,7 +12,7 @@ def test_list_orders_empty(client: TestClient) -> None:
     resp = client.get("/orders")
     assert resp.status_code == 200
     body = resp.json()
-    assert body == {"items": [], "total": 0, "limit": 50, "offset": 0}
+    assert body == {"items": [], "total": 0, "limit": 50, "offset": 0, "next_cursor": None}
 
 
 def test_list_orders_returns_all(client: TestClient) -> None:
@@ -92,3 +92,39 @@ def test_list_couriers_filter_by_status(client: TestClient) -> None:
     assert available["total"] == 1
     assert offline["total"] == 1
     assert offline["items"][0]["id"] == c1["id"]
+
+
+def test_keyset_cursor_walks_every_order_once_without_counting(client: TestClient) -> None:
+    for i in range(7):
+        client.post(
+            "/orders",
+            json={
+                "pickup_lat": 60.0 + i / 100,
+                "pickup_lon": 60.0,
+                "dropoff_lat": 60.0,
+                "dropoff_lon": 60.1,
+            },
+        )
+    by_offset = [o["id"] for o in client.get("/orders?limit=50").json()["items"]]
+    seen: list[str] = []
+    page = client.get("/orders?limit=3&include_total=false").json()
+    assert page["total"] is None
+    while True:
+        seen += [o["id"] for o in page["items"]]
+        if page["next_cursor"] is None:
+            break
+        page = client.get(
+            f"/orders?limit=3&include_total=false&cursor={page['next_cursor']}"
+        ).json()
+    assert seen == by_offset and len(seen) == 7  # same order, no gaps, no repeats
+
+
+def test_keyset_cursor_for_couriers_and_bad_cursor(client: TestClient) -> None:
+    for i in range(5):
+        client.post("/couriers", json={"name": f"c{i}", "lat": 0.0, "lon": 0.0})
+    first = client.get("/couriers?limit=2").json()
+    assert first["total"] == 5  # default unchanged
+    rest = client.get(f"/couriers?limit=10&cursor={first['next_cursor']}").json()
+    ids = [c["id"] for c in first["items"] + rest["items"]]
+    assert len(ids) == len(set(ids)) == 5 and rest["next_cursor"] is None
+    assert client.get("/couriers?cursor=!!!").status_code == 422

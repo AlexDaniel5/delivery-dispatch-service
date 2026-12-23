@@ -192,3 +192,37 @@ def test_patch_status_busy_is_422(client: TestClient) -> None:
 def test_patch_unknown_courier_404(client: TestClient) -> None:
     resp = client.patch("/couriers/nope", json={"lat": 1.0, "lon": 1.0})
     assert resp.status_code == 404
+
+
+def test_gps_ping_does_not_run_a_dispatch_pass(
+    session: Session, make_service: ServiceFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 61-82% of dispatch-lock time went to passes after GPS pings, and 1 of
+    # 80,753 assigned anything (tools/audit/scale/FINDINGS.md). Small moves no
+    # longer take the lock; becoming available and real moves still do.
+    svc = make_service()
+    courier = add_courier(session, lat=0.0, lon=0.0)
+    passes: list[object] = []
+    monkeypatch.setattr(svc, "_kick_dispatch", lambda *a, **k: passes.append(k))
+    svc.update_courier(session, courier, lat=0.0005, lon=0.0)  # ~55 m
+    assert passes == []
+    svc.update_courier(session, courier, lat=0.02, lon=0.0)  # ~2.2 km
+    assert len(passes) == 1
+    svc.update_courier(session, courier, status=CourierStatus.OFFLINE)
+    svc.update_courier(session, courier, status=CourierStatus.AVAILABLE)
+    assert len(passes) == 2
+
+
+def test_drift_into_range_is_picked_up_by_the_sweep(
+    session: Session, make_service: ServiceFactory
+) -> None:
+    svc = make_service(radius_km=2.0)
+    courier = add_courier(session, lat=0.0, lon=0.0185)  # ~2.06 km: just out of range
+    order, _ = svc.create_order(session, NEAR)
+    assert order.status == OrderStatus.QUEUED
+    svc.update_courier(session, courier, lat=0.0, lon=0.0175)  # a 110 m step into range
+    session.refresh(order)
+    assert order.status == OrderStatus.QUEUED  # no pass on a ping...
+    svc.sweep(session)
+    session.refresh(order)
+    assert order.status == OrderStatus.ASSIGNED  # ...the sweep assigns it

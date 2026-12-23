@@ -1,0 +1,44 @@
+# start 2026-12-22T01:11:10-05:00 load: 33.00 22.62 11.35 app_diff_sha256: a9e93b793f438990
+# args: --mode http --workers 8 --pool-size 4 --max-overflow 2 --couriers 2000 --orders-per-s 10 --ping-interval 30 --steps 2,3,4,6 --step-s 30 --history 100000 --release-conn --lock none --no-pre-ping
+seeded 2000 couriers (1200 busy), 100000 historic orders in 8.3s
+### mode=http workers=8 threads=32 couriers=2000 cities=4 lock=none kick=always events=postgres release_conn=True create_split=False pre_ping=False loop_ms=- base orders/s=10.0 ping every 30.0s
+
+| m | offered ev/s (orders, pings) | done ev/s | create p50/p95/p99 ms | ping p50/p95/p99 ms | deliver p50/p99 ms | errors | lock busy | lock wait p99 ms (create/loc-kick) | PG advisory waiters | conns max | CPU cores app/gen/db |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2 | 183 (18.3, 133) | 183 | 192/664/1424 | 31.5/74.2/1177 | 131/1719 | 54 | 5% | -/- | 4.9 | 53 | 1.74/0.08/0.29 |
+| 3 | 281 (30.8, 200) | 198 | 7915/14022/15424 | 7196/12747/14022 | 7915/15424 | 0 | 37% | -/- | 33.0 | 58 | 2.20/0.09/0.47 |
+| 4 | 358 (40.9, 267) | 258 | 24841/44007/48408 | 24841/40007/44007 | 24841/48408 | 0 | 58% | -/- | 32.1 | 57 | 2.21/0.10/0.46 |
+| 6 | 507 (62.2, 400) | 350 | 58574/77962/77962 | 58574/77962/77962 | 64431/82730 | 0 | 99% | -/- | 29.0 | 57 | 2.10/0.10/0.46 |
+
+m=2: lock hold by operation (share, mean, p99 ms, n):
+  sweep                        100.0%  mean 81.0  p99 192  n=19
+  commit (incl. event write) mean/p99 ms: advance:delivered 94.6/412, advance:delivered/kick 3.12/17.8, advance:picked_up 94.1/412, create_order 83.7/454, create_order/pass 85.5/375, location 7.54/19.5, location/kick 2.44/13.3, sweep 4.26/9.83
+  location kicks: 12 passes, 0 assigned something; skipped 0; lost claims 118; zone cells/pass 0.00
+  non-ok: {'ping:err:ConnectionError': 28, 'deliver:err:ConnectionError': 14, 'create:err:ConnectionError': 7, 'pickup:err:ConnectionError': 5}
+  pg: {'idle_in_txn': 3.51, 'active': 6.43, 'wait=IO:WALSync': 0.63, 'wait=Lock:advisory': 4.88, 'wait=:': 0.16, 'advisory_waiters_key=7142003': 4.84, 'wait=LWLock:WALWrite': 0.38, 'wait=Lock:transactionid': 0.24, 'wait=Lock:object': 0.03, 'wait=Lock:tuple': 0.03, 'wait=Client:ClientRead': 0.07, 'advisory_waiters_key=7142001': 0.02, 'connections_max': 53.0}
+m=3: lock hold by operation (share, mean, p99 ms, n):
+  sweep                        100.0%  mean 681  p99 1177  n=16
+  commit (incl. event write) mean/p99 ms: advance:delivered 417/549, advance:delivered/kick 13.5/412, advance:picked_up 418/549, create_order 412/604, create_order/pass 423/664, location 8.20/23.6, location/kick 14.7/412, sweep 7.82/12.9
+  location kicks: 207 passes, 5 assigned something; skipped 0; lost claims 777; zone cells/pass 0.00
+  pg: {'active': 38.64, 'wait=Lock:advisory': 32.96, 'idle_in_txn': 5.3, 'advisory_waiters_key=7142003': 32.29, 'wait=IO:WALSync': 0.67, 'wait=:': 0.28, 'wait=LWLock:WALWrite': 0.6, 'wait=Lock:transactionid': 3.06, 'wait=Lock:tuple': 0.89, 'wait=Client:ClientRead': 0.12, 'wait=Lock:object': 0.05, 'advisory_waiters_key=7142001': 0.69, 'wait=IO:WALWrite': 0.0, 'connections_max': 58.0}
+m=4: lock hold by operation (share, mean, p99 ms, n):
+  sweep                        100.0%  mean 841  p99 1838  n=20
+  commit (incl. event write) mean/p99 ms: advance:delivered 420/661, advance:delivered/kick 14.0/375, advance:picked_up 420/664, create_order 429/664, create_order/pass 417/604, location 8.24/19.5, location/kick 12.7/412, sweep 54.1/549
+  location kicks: 305 passes, 7 assigned something; skipped 0; lost claims 859; zone cells/pass 0.00
+  counters: {'create_pass_failed': 3}
+  pg: {'idle_in_txn': 5.27, 'active': 38.87, 'wait=Lock:advisory': 32.1, 'wait=Lock:tuple': 1.17, 'wait=Lock:transactionid': 4.12, 'advisory_waiters_key=7142003': 31.77, 'wait=IO:WALWrite': 0.01, 'wait=LWLock:WALWrite': 0.52, 'wait=:': 0.17, 'wait=IO:WALSync': 0.64, 'wait=Client:ClientRead': 0.11, 'advisory_waiters_key=7142001': 0.34, 'wait=Lock:object': 0.03, 'wait=LWLock:LockManager': 0.0, 'connections_max': 57.0}
+m=6: lock hold by operation (share, mean, p99 ms, n):
+  sweep                        100.0%  mean 2232  p99 3883  n=13
+  commit (incl. event write) mean/p99 ms: advance:delivered 388/972, advance:delivered/kick 69.0/499, advance:picked_up 391/972, create_order 387/972, create_order/pass 374/604, location 8.00/19.5, location/kick 17.2/454, sweep 76.1/454
+  location kicks: 97 passes, 4 assigned something; skipped 0; lost claims 732; zone cells/pass 0.00
+  counters: {'retryable:40P01': 53, 'create_pass_failed': 6, 'nonretryable': 1}
+  pg: {'active': 39.42, 'wait=Lock:advisory': 28.98, 'wait=LWLock:WALWrite': 0.49, 'idle_in_txn': 5.1, 'wait=IO:WALSync': 0.63, 'wait=Lock:transactionid': 5.69, 'advisory_waiters_key=7142003': 27.02, 'advisory_waiters_key=7142001': 1.99, 'wait=Lock:tuple': 3.29, 'wait=:': 0.21, 'wait=Client:ClientRead': 0.09, 'wait=Lock:object': 0.04, 'connections_max': 57.0}
+
+order created -> assigned (event log, ms): m | orders | p50/p90/p99/max | never | by sweep
+  2 | 517 | 98.7/256/499/633 | 0 | 0
+  3 | 622 | 454/549/972/1545 | 0 | 0
+  4 | 623 | 499/664/2293/6539 | 0 | 2
+  6 | 571 | 499/1895/16967/61921 | 20 | 4
+
+post-run: {'sweep_assignments': 10, 'waiting_at_end': {'pending': 6, 'queued': 471}, 'couriers_with_two_active_orders': 0, 'busy_couriers_without_order': 0, 'tables': {'couriers': [27101, 0, 1794, 2000], 'orders': [9233, 0, 9315, 104521], 'order_events': [0, 0, 22, 111252]}, 'leaders': {}, 'invariants': {'violations': 1, 'examples': ['order 2189f261-61c8-4d16-b1ac-e9291bdcc527 is pending but its last event says assigned'], 'quiescent_only': 85, 'quiescent_examples': ['order 5a01d0d5-0720-47d2-9e03-fe12d43f52a2 is assigned but its last event says picked_up', 'order dcfefeaf-48d2-439a-860d-6555ef1b4ef7 is queued but its last event says assigned', 'order fead2c81-4c67-4329-ba56-6f25a908cc98 is queued but its last event says assigned', 'order fb753472-5e47-4ad6-8ec1-875884bd7bbd is pending but its last event says queued', 'order 73260499-23f2-4b34-8b43-0128b760dce1 is pending but its last event says queued']}}
+# end 2026-12-22T01:14:33-05:00 load: 32.58 29.68 16.53

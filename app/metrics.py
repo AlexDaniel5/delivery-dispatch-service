@@ -54,6 +54,27 @@ order_transitions_total = Counter(
     registry=registry,
 )
 
+deliveries_total = Counter(
+    "deliveries_total",
+    "Delivered orders, by punctuality against deliver_by (no_promise: none set).",
+    labelnames=("outcome",),
+    registry=registry,
+)
+
+delivery_duration_seconds = Histogram(
+    "delivery_duration_seconds",
+    "Click-to-door time of delivered orders (created_at to delivered_at).",
+    buckets=(300, 600, 900, 1200, 1500, 1800, 2400, 3000, 3600, 5400, 7200, 14400),
+    registry=registry,
+)
+
+assignment_wait_seconds = Histogram(
+    "assignment_wait_seconds",
+    "Time from order creation to (each) courier assignment.",
+    buckets=(1, 5, 15, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600),
+    registry=registry,
+)
+
 integrity_repairs_total = Counter(
     "integrity_repairs_total",
     "Invariant violations found by the integrity sweep, by kind. Should stay at 0.",

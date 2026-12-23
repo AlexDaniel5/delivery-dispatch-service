@@ -1,0 +1,37 @@
+seeded 2000 couriers (1200 busy), 100000 historic orders in 4.9s
+### mode=http workers=4 threads=32 couriers=2000 cities=4 lock=global kick=always events=postgres release_conn=False base orders/s=5.0 ping every 7.5s
+
+| m | offered ev/s (orders, pings) | done ev/s | create p50/p95/p99 ms | ping p50/p95/p99 ms | deliver p50/p99 ms | errors | lock busy | lock wait p99 ms (create/loc-kick) | PG advisory waiters | conns max | CPU cores app/gen/db |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.5 | 140 (3.1, 133) | 140 | 282/731/972 | 61.3/499/549 | 412/1058 | 10 | 43% | 450/78.0 | 0.3 | 36 | 2.93/0.14/0.30 |
+| 1 | 275 (4.8, 267) | 174 | 10535/16967/18335 | 10535/16967/18537 | 10535/16967 | 4 | 77% | 1566/1177 | 2.3 | 45 | 5.81/0.21/0.45 |
+| 2 | 547 (10.0, 533) | 539 | 44007/64431/64431 | 44007/64431/64431 | 44007/64431 | 0 | 75% | 2084/2084 | 2.3 | 45 | 5.84/0.23/0.31 |
+
+m=0.5: lock hold by operation (share, mean, p99 ms, n):
+  create_order                  90.5%  mean 128  p99 282  n=93
+  advance:delivered/kick         5.7%  mean 15.0  p99 44.7  n=50
+  sweep                          3.3%  mean 39.7  p99 96.8  n=11
+  location/kick                  0.5%  mean 17.4  p99 19.5  n=4
+  commit (incl. event write) mean/p99 ms: advance:delivered 45.9/131, advance:delivered/kick 5.79/34.6, advance:picked_up 46.1/159, create_order 32.7/109, location 15.6/55.7, location/kick 7.06/10.6, sweep 3.20/11.7
+  location kicks: 4 passes, 0 assigned something; skipped 0; lost claims 0; zone cells/pass 0.00
+  non-ok: {'ping:err:ConnectionError': 10}
+  pg: {'idle_in_txn': 4.99, 'active': 2.18, 'wait=Lock:advisory': 0.27, 'wait=IO:WALSync': 0.67, 'advisory_waiters_key=7142001': 0.23, 'wait=LWLock:WALWrite': 0.88, 'wait=:': 0.3, 'wait=Lock:transactionid': 0.01, 'advisory_waiters_key=7142003': 0.04, 'wait=Client:ClientRead': 0.06, 'wait=IO:WALWrite': 0.0, 'connections_max': 36.0}
+m=1: lock hold by operation (share, mean, p99 ms, n):
+  create_order                  91.1%  mean 236  p99 488  n=90
+  advance:delivered/kick         3.7%  mean 29.1  p99 89.7  n=30
+  sweep                          2.9%  mean 83.2  p99 114  n=8
+  location/kick                  2.3%  mean 27.9  p99 64.4  n=19
+  commit (incl. event write) mean/p99 ms: advance:delivered 93.9/310, advance:delivered/kick 11.2/41.9, advance:picked_up 109/279, create_order 63.7/192, location 27.5/98.7, location/kick 14.2/55.7, sweep 15.8/55.7
+  location kicks: 19 passes, 0 assigned something; skipped 0; lost claims 0; zone cells/pass 0.00
+  non-ok: {'ping:err:ConnectionError': 4}
+  pg: {'idle_in_txn': 14.68, 'active': 5.84, 'wait=:': 0.51, 'wait=Lock:advisory': 2.26, 'advisory_waiters_key=7142001': 2.17, 'wait=IO:WALSync': 0.74, 'wait=LWLock:WALWrite': 2.15, 'wait=Client:ClientRead': 0.15, 'advisory_waiters_key=7142003': 0.08, 'wait=LWLock:BufferContent': 0.0, 'wait=LWLock:WALInsert': 0.01, 'wait=Lock:transactionid': 0.01, 'connections_max': 45.0}
+m=2: lock hold by operation (share, mean, p99 ms, n):
+  create_order                  88.3%  mean 220  p99 375  n=88
+  location/kick                  5.0%  mean 25.4  p99 71.0  n=43
+  sweep                          4.0%  mean 73.4  p99 131  n=12
+  advance:delivered/kick         2.7%  mean 27.2  p99 61.3  n=22
+  commit (incl. event write) mean/p99 ms: advance:delivered 103/282, advance:delivered/kick 8.04/16.1, advance:picked_up 114/256, create_order 59.6/145, location 27.1/89.7, location/kick 10.9/55.7, sweep 13.9/34.6
+  location kicks: 43 passes, 0 assigned something; skipped 0; lost claims 0; zone cells/pass 0.00
+  pg: {'idle_in_txn': 15.14, 'active': 6.2, 'wait=Lock:advisory': 2.32, 'wait=IO:WALSync': 0.79, 'advisory_waiters_key=7142001': 2.24, 'wait=LWLock:WALWrite': 2.47, 'wait=:': 0.46, 'advisory_waiters_key=7142003': 0.08, 'wait=LWLock:BufferContent': 0.0, 'wait=LWLock:LockManager': 0.0, 'wait=Lock:transactionid': 0.01, 'wait=Client:ClientRead': 0.14, 'wait=IO:WALWrite': 0.0, 'connections_max': 45.0}
+
+post-run: {'sweep_assignments': 0, 'waiting_at_end': {}, 'couriers_with_two_active_orders': 0, 'busy_couriers_without_order': 0, 'tables': {'couriers': [25574, 0, 937, 2000], 'orders': [761, 0, 591, 101674], 'order_events': [0, 0, 0, 101237]}}

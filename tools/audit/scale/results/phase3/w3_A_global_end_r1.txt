@@ -1,0 +1,33 @@
+# start 2026-12-22T02:07:02-05:00 load: 8.52 10.44 13.71 app_diff_sha256: 4159118c42becaa5
+# args: --mode http --workers 8 --pool-size 4 --max-overflow 2 --couriers 2000 --orders-per-s 10 --ping-interval 30 --steps 2,3 --step-s 30 --history 100000 --release-conn --lock global
+seeded 2000 couriers (1200 busy), 100000 historic orders in 6.3s
+### mode=http workers=8 threads=32 couriers=2000 cities=4 lock=global kick=always events=postgres release_conn=True create_split=False pre_ping=True event_lock=app loop_ms=- base orders/s=10.0 ping every 30.0s
+
+| m | offered ev/s (orders, pings) | done ev/s | create p50/p95/p99 ms | ping p50/p95/p99 ms | deliver p50/p99 ms | errors | lock busy | lock wait p99 ms (create/loc-kick) | PG advisory waiters | conns max | CPU cores app/gen/db |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2 | 185 (20.2, 133) | 185 | 256/972/2084 | 26.0/341/1177 | 256/2522 | 0 | 92% | 1070/1070 | 6.9 | 53 | 2.43/0.11/0.24 |
+| 3 | 291 (31.0, 200) | 291 | 1294/3692/4468 | 731/3052/4062 | 1424/4468 | 0 | 100% | 884/884 | 36.9 | 55 | 3.63/0.15/0.57 |
+
+m=2: lock hold by operation (share, mean, p99 ms, n):
+  create_order                  90.5%  mean 41.7  p99 119  n=599
+  advance:delivered/kick         8.0%  mean 4.98  p99 17.8  n=446
+  sweep                          0.9%  mean 15.8  p99 24.9  n=16
+  location/kick                  0.5%  mean 8.11  p99 20.8  n=18
+  commit (incl. event write) mean/p99 ms: advance:delivered 21.3/109, advance:delivered/kick 1.88/9.11, advance:picked_up 21.2/119, create_order 8.73/26.0, location 3.90/17.8, location/kick 3.63/12.1, sweep 0.82/3.09
+  location kicks: 18 passes, 0 assigned something; skipped 0; lost claims 0; zone cells/pass 0.00
+  pg: {'idle_in_txn': 2.82, 'active': 7.55, 'wait=Lock:advisory': 6.9, 'wait=IO:WALSync': 0.32, 'wait=:': 0.19, 'advisory_waiters_key=7142001': 6.53, 'wait=LWLock:WALWrite': 0.08, 'advisory_waiters_key=7142003': 0.37, 'wait=Client:ClientRead': 0.05, 'wait=Timeout:VacuumDelay': 0.0, 'connections_max': 53.0}
+m=3: lock hold by operation (share, mean, p99 ms, n):
+  create_order                  88.0%  mean 30.5  p99 74.2  n=865
+  advance:delivered/kick         9.0%  mean 3.58  p99 11.0  n=756
+  location/kick                  1.8%  mean 3.94  p99 16.1  n=137
+  sweep                          1.2%  mean 14.9  p99 50.7  n=24
+  commit (incl. event write) mean/p99 ms: advance:delivered 14.0/46.1, advance:delivered/kick 1.02/5.66, advance:picked_up 14.5/46.1, create_order 6.76/19.5, location 2.96/9.11, location/kick 1.28/6.85, sweep 1.14/12.1
+  location kicks: 137 passes, 0 assigned something; skipped 0; lost claims 0; zone cells/pass 0.00
+  pg: {'active': 37.57, 'wait=IO:WALSync': 0.38, 'idle_in_txn': 3.12, 'wait=Lock:advisory': 36.88, 'wait=:': 0.15, 'advisory_waiters_key=7142001': 36.4, 'advisory_waiters_key=7142003': 0.43, 'wait=Client:ClientRead': 0.09, 'wait=LWLock:WALWrite': 0.06, 'connections_max': 55.0}
+
+order created -> assigned (event log, ms): m | orders | p50/p90/p99/max | never | by sweep
+  2 | 561 | 26.0/61.3/89.7/173 | 0 | 0
+  3 | 812 | 21.5/34.6/61.3/2963 | 0 | 1
+
+post-run: {'sweep_assignments': 1, 'waiting_at_end': {}, 'couriers_with_two_active_orders': 0, 'busy_couriers_without_order': 0, 'tables': {'couriers': [12737, 3, 10817, 2000], 'orders': [4252, 0, 3696, 102737], 'order_events': [0, 0, 0, 105817]}, 'leaders': {}, 'invariants': {'violations': 0, 'examples': [], 'quiescent_only': 0, 'quiescent_idle_courier': 0, 'quiescent_examples': []}}
+# end 2026-12-22T02:08:20-05:00 load: 7.57 9.86 13.25

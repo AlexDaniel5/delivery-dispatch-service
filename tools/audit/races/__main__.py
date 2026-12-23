@@ -187,9 +187,90 @@ def idempotency_same_key() -> tuple[list[Any], str]:
     return res, f"distinct_orders={len({r for r in res if isinstance(r, str)})}"
 
 
+def _busy_courier_with_tentative_orders(n: int) -> None:
+    """'busy' carries 'held' and is about to free up beside n waiting orders,
+    which the planned policy plans tentatively onto it (one) or leaves waiting;
+    'far' is idle 7.7 km away."""
+    with SessionLocal() as s:
+        s.add(Courier(id="busy", name="b", lat=0.0, lon=0.0, status=CourierStatus.BUSY))
+        s.add(Courier(id="far", name="f", lat=0.09, lon=0.0))
+        s.flush()
+        s.add(
+            Order(
+                id="held", status=OrderStatus.PICKED_UP, courier_id="busy",
+                pickup_lat=0.0, pickup_lon=0.0, dropoff_lat=0.02, dropoff_lon=0.0,
+            )
+        )  # fmt: skip
+        s.flush()
+        courier = s.get(Courier, "busy")
+        assert courier is not None
+        courier.current_order_id = "held"
+        s.commit()
+    for _ in range(n):
+        svc_call(lambda s, svc: svc.create_order(s, NEAR_BUSY))
+
+
+NEAR_BUSY = OrderCreate(pickup_lat=0.021, pickup_lon=0.0, dropoff_lat=0.03, dropoff_lon=0.0)
+
+
+def p1_deliver_vs_sweep_vs_registration() -> tuple[list[Any], str]:
+    """The planned courier frees up (commits its tentative order) while sweeps
+    re-plan and a new courier appears at the pickup."""
+    _busy_courier_with_tentative_orders(3)
+
+    def act(i: int) -> Any:
+        if i == 0:
+            return svc_call(lambda s, svc: svc.advance_order(s, "held", OrderStatus.DELIVERED))
+        if i == 1:
+            return svc_call(
+                lambda s, svc: svc.register_courier(
+                    s, CourierCreate(name="here", lat=0.021, lon=0.0)
+                )
+            )
+        return svc_call(lambda s, svc: svc.sweep(s))
+
+    res = race(5, act)
+    svc_call(lambda s, svc: svc.sweep(s))
+    return res, counts()
+
+
+def p2_cancel_vs_commit_of_tentative() -> tuple[list[Any], str]:
+    """A tentatively planned order is cancelled while its courier frees up."""
+    _busy_courier_with_tentative_orders(1)
+    with SessionLocal() as s:
+        oid = s.execute(select(Order.id).where(Order.id != "held")).scalar_one()
+
+    def act(i: int) -> Any:
+        if i == 0:
+            return svc_call(lambda s, svc: svc.advance_order(s, oid, OrderStatus.CANCELLED))
+        if i == 1:
+            return svc_call(lambda s, svc: svc.advance_order(s, "held", OrderStatus.DELIVERED))
+        return svc_call(lambda s, svc: svc.sweep(s))
+
+    res = race(4, act)
+    svc_call(lambda s, svc: svc.sweep(s))
+    return res, counts()
+
+
+def p3_concurrent_orders_near_one_busy_courier() -> tuple[list[Any], str]:
+    """Many orders race to be planned near one busy courier, then it frees up."""
+    _busy_courier_with_tentative_orders(0)
+    res = race(8, lambda i: svc_call(lambda s, svc: svc.create_order(s, NEAR_BUSY)))
+    svc_call(lambda s, svc: svc.advance_order(s, "held", OrderStatus.DELIVERED))
+    svc_call(lambda s, svc: svc.sweep(s))
+    return res, counts()
+
+
+PLANNED_SCENARIOS = (
+    p1_deliver_vs_sweep_vs_registration,
+    p2_cancel_vs_commit_of_tentative,
+    p3_concurrent_orders_near_one_busy_courier,
+)
+
 SERVICE_SCENARIOS: dict[str, Callable[[], tuple[list[Any], str]]] = {
     f.__name__: f
     for f in (
+        *PLANNED_SCENARIOS,
         d1_orders_one_courier,
         d1_try_assign_same_order,
         d2_dispatch_vs_cancel,
@@ -266,14 +347,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--http", action="store_true", help="race real uvicorn workers")
     parser.add_argument("--workers", type=int, default=4, help="uvicorn workers (--http)")
     parser.add_argument("--json", help="write results to this file")
+    parser.add_argument(
+        "--policy",
+        help="dispatch policy for every scenario (DISPATCH_DISPATCH_POLICY), e.g. planned",
+    )
     args = parser.parse_args(argv)
+    if args.policy:
+        import os
+
+        from app.config import get_settings
+
+        os.environ["DISPATCH_DISPATCH_POLICY"] = args.policy
+        get_settings.cache_clear()
 
     reset_schema()
     results: list[Result] = []
     if args.http:
         from tools.audit._server import running_server
 
-        with running_server(child_env(URL), workers=args.workers) as server:
+        extra = {"DISPATCH_DISPATCH_POLICY": args.policy} if args.policy else {}
+        with running_server(child_env(URL, **extra), workers=args.workers) as server:
             scenarios = http_scenarios(server.url)
             for name, fn in scenarios.items():
                 if args.only and name not in args.only:

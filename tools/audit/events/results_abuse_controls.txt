@@ -1,0 +1,7 @@
+== ws_flood (4.5s)
+  PASS info: 5/1000 WebSocket connections, one merchant key, in 1.6 s; errors {'InvalidStatus': 995}; server RSS 94 -> 122 MB (~5849 KB/connection); one event reached all subscribers: p50 40 ms, max 40 ms (5 received)
+  PASS connections per key are capped  [5 accepted]
+== create_flood (17.0s)
+  PASS info: 48 threads, one merchant key, 4 workers: 5568 orders in 10 s (541/s), status codes {201: 402, 429: 5166}; 416 orders left queued (no admission control)
+  PASS flooding key is throttled (429)  [codes {201: 402, 429: 5166}]
+  FAIL another key's POST /orders latency is unaffected (p99 within 2x)  [victim p50/p99 before 23/36 ms, during 192/918 ms]

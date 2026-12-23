@@ -44,6 +44,7 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from app import ratelimit  # noqa: E402
 from app.config import Settings, get_settings  # noqa: E402
 from app.database import SessionLocal, get_engine  # noqa: E402
 from app.dispatch import DispatchService  # noqa: E402
@@ -66,8 +67,9 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
 
 @pytest.fixture(autouse=True)
 def _clean_db() -> Iterator[None]:
-    """Reset all tables and cached settings before each test."""
+    """Reset all tables, cached settings and rate-limit state before each test."""
     get_settings.cache_clear()
+    ratelimit.reset()
     engine = get_engine()
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)

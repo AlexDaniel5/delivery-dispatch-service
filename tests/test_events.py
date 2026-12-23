@@ -229,3 +229,125 @@ async def test_listener_deduplicates_and_backfills() -> None:
     ids = [e["id"] for e in _drain(sub)]
     assert asked == [10]
     assert ids == [10, 11, 12, 13, 14]
+
+
+def test_savepoint_rollback_keeps_the_outer_transactions_events(
+    session: Session, bus: EventBus
+) -> None:
+    # Regression: SQLAlchemy fires after_rollback for a savepoint rollback too,
+    # and the handler discarded every pending event of the transaction. A lost
+    # assignment claim (savepoint) silently dropped the order's "created" event
+    # from the live stream although it was committed (and visible to replay).
+    from app.events import BUS_OVERRIDE_KEY
+
+    sub = bus.subscribe()
+    session.info[BUS_OVERRIDE_KEY] = bus
+    record_event(session, {"type": "order_status", "id": 1})
+    with pytest.raises(RuntimeError), session.begin_nested():
+        record_event(session, {"type": "order_status", "id": 2})  # rolled back
+        raise RuntimeError
+    with session.begin_nested():
+        record_event(session, {"type": "order_status", "id": 3})  # released
+    with pytest.raises(RuntimeError), session.begin_nested():
+        with session.begin_nested():
+            # Released into a savepoint that then rolls back: discarded too.
+            record_event(session, {"type": "order_status", "id": 4})
+        raise RuntimeError
+    session.commit()
+    assert [e["id"] for e in _drain(sub)] == [1, 3]
+
+
+def test_lost_assignment_claim_still_publishes_the_created_event(
+    session: Session, service: DispatchService, bus: EventBus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.models import Courier
+    from app.state_machine import CourierStatus
+
+    add_courier(session, lat=0.0, lon=0.0)
+    session.commit()
+    sub = bus.subscribe()
+    orig = DispatchService._set_order
+
+    def lose_claim(self: DispatchService, sess: Session, *a: object, **k: object) -> bool:
+        # The courier goes offline in a concurrent transaction mid-claim, so the
+        # savepoint rolls back.
+        sess.execute(
+            Courier.__table__.update()
+            .where(Courier.id == "c1")
+            .values(status=CourierStatus.OFFLINE)
+        )
+        return orig(self, sess, *a, **k)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(DispatchService, "_set_order", lose_claim)
+    order, _ = service.create_order(session, NEAR)
+    assert order.courier_id is None  # the claim really was lost
+    committed = session.scalars(
+        select(OrderEvent.id).where(OrderEvent.order_id == order.id).order_by(OrderEvent.id)
+    ).all()
+    assert committed  # not vacuous
+    assert [e["id"] for e in _drain(sub)] == list(committed)
+
+
+@requires_postgres
+def test_event_ids_are_drawn_in_commit_order() -> None:
+    # Regression (tools/audit/events FINDINGS 1): ids drawn mid-transaction let
+    # a later-committing transaction publish a *smaller* id after a client had
+    # seen a larger one, so ?since= resume and the listener's back-fill skipped
+    # it forever. Now: the first transaction draws its id at commit and, until
+    # it is visible, a second committer must wait (the event-order lock).
+    import threading
+
+    from sqlalchemy import event as sa_event
+
+    from app.database import SessionLocal
+    from app.events import stage_order_event
+    from app.models import Order, utcnow
+
+    with SessionLocal() as s:
+        s.add(Order(id="o-commit-order", pickup_lat=0, pickup_lon=0, dropoff_lat=0, dropoff_lon=0))
+        s.commit()
+
+    def values(note: str) -> dict[str, object]:
+        return {
+            "order_id": "o-commit-order", "type": "order_status", "from_status": None,
+            "to_status": "pending", "courier_id": None, "actor": "test", "reason": note,
+            "payload": None, "occurred_at": utcnow(),
+        }  # fmt: skip
+
+    drawn, release = threading.Event(), threading.Event()
+    first = SessionLocal()
+    stage_order_event(first, values("first"))
+
+    def pause_after_drawing(_: Session) -> None:  # runs after the app's hook
+        drawn.set()
+        release.wait(10)
+
+    sa_event.listen(first, "before_commit", pause_after_drawing)
+    t1 = threading.Thread(target=first.commit)
+    t1.start()
+    assert drawn.wait(10)
+
+    second_done = threading.Event()
+
+    def second() -> None:
+        with SessionLocal() as s:
+            stage_order_event(s, values("second"))
+            s.commit()
+        second_done.set()
+
+    t2 = threading.Thread(target=second)
+    t2.start()
+    # While the first id is drawn but not yet visible, nobody may commit a later id.
+    assert not second_done.wait(1.0)
+    release.set()
+    t1.join(10)
+    t2.join(10)
+    first.close()
+    assert second_done.is_set()
+    with SessionLocal() as s:
+        rows = s.scalars(
+            select(OrderEvent)
+            .where(OrderEvent.order_id == "o-commit-order")
+            .order_by(OrderEvent.id)
+        ).all()
+    assert [r.reason for r in rows] == ["first", "second"]

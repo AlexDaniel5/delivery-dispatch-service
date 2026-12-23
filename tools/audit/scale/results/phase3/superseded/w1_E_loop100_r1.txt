@@ -1,0 +1,56 @@
+# start 2026-12-22T01:14:33-05:00 load: 32.58 29.68 16.53 app_diff_sha256: a9e93b793f438990
+# args: --mode http --workers 8 --pool-size 4 --max-overflow 2 --couriers 2000 --orders-per-s 10 --ping-interval 30 --steps 2,3,4,6 --step-s 30 --history 100000 --release-conn --lock loop --loop-ms 100 --no-pre-ping
+seeded 2000 couriers (1200 busy), 100000 historic orders in 8.3s
+### mode=http workers=8 threads=32 couriers=2000 cities=4 lock=loop kick=always events=postgres release_conn=True create_split=False pre_ping=False loop_ms=100.0 base orders/s=10.0 ping every 30.0s
+
+| m | offered ev/s (orders, pings) | done ev/s | create p50/p95/p99 ms | ping p50/p95/p99 ms | deliver p50/p99 ms | errors | lock busy | lock wait p99 ms (create/loc-kick) | PG advisory waiters | conns max | CPU cores app/gen/db |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2 | 185 (20.7, 133) | 185 | 604/2084/2774 | 50.7/1723/2293 | 664/3052 | 45 | 50% | -/- | 26.6 | 62 | 1.90/0.09/0.21 |
+| 3 | 282 (31.1, 200) | 176 | 10535/18663/20530 | 10535/16967/18663 | 10535/20530 | 44 | 91% | -/- | 41.4 | 63 | 1.88/0.10/0.35 |
+| 4 | 355 (41.1, 267) | 302 | 33063/48408/48408 | 33063/48408/48408 | 33063/48408 | 0 | 97% | -/- | 41.7 | 63 | 1.85/0.10/0.34 |
+| 6 | 500 (62.4, 400) | 474 | 58574/70874/70874 | 58574/70874/70874 | 58574/70874 | 7 | 96% | -/- | 42.2 | 62 | 1.67/0.10/0.30 |
+
+m=2: lock hold by operation (share, mean, p99 ms, n):
+  sweep                        100.0%  mean 838  p99 1663  n=18
+  commit (incl. event write) mean/p99 ms: advance:delivered 447/1070, advance:picked_up 448/1070, create_order 442/1070, location 7.70/17.8, loop 106/604, sweep 73.4/549
+  location kicks: 0 passes, 0 assigned something; skipped 0; lost claims 240; zone cells/pass 0.00
+  counters: {'loop:ticks': 334, 'loop:assigned': 572, 'loop:error:OperationalError': 6, 'retryable:40P01': 12, 'loop:idle_passes': 4}
+  loop:tick_ms: n=340 mean 331 p50 341 p99 1424
+  loop:batch_size: n=342 mean 1.85 p50 1.02 p99 6.85
+  non-ok: {'ping:err:ConnectionError': 37, 'create:err:ConnectionError': 1, 'pickup:err:ConnectionError': 5, 'deliver:err:ConnectionError': 2}
+  pg: {'idle_in_txn': 2.26, 'active': 28.84, 'wait=Lock:advisory': 26.57, 'wait=LWLock:WALWrite': 0.57, 'advisory_waiters_key=7142003': 25.69, 'wait=IO:WALSync': 0.61, 'wait=:': 0.14, 'wait=Client:ClientRead': 0.1, 'wait=Lock:transactionid': 0.81, 'wait=Lock:object': 0.04, 'wait=IO:WALWrite': 0.0, 'advisory_waiters_key=7142001': 0.87, 'wait=LWLock:WALInsert': 0.0, 'connections_max': 62.0}
+m=3: lock hold by operation (share, mean, p99 ms, n):
+  sweep                        100.0%  mean 1508  p99 2468  n=18
+  commit (incl. event write) mean/p99 ms: advance:delivered 651/1175, advance:picked_up 623/1177, create_order 639/1070, location 7.12/14.7, loop 73.4/604, sweep 8.31/13.3
+  location kicks: 0 passes, 0 assigned something; skipped 0; lost claims 401; zone cells/pass 0.00
+  counters: {'retryable:40P01': 152, 'loop:ticks': 147, 'loop:assigned': 498, 'loop:error:OperationalError': 15, 'loop:idle_passes': 3}
+  loop:tick_ms: n=162 mean 710 p50 664 p99 2084
+  loop:batch_size: n=166 mean 3.93 p50 2.90 p99 16.1
+  non-ok: {'ping:err:ConnectionError': 20, 'pickup:err:ConnectionError': 15, 'deliver:err:ConnectionError': 9}
+  pg: {'idle_in_txn': 1.96, 'active': 44.37, 'wait=Lock:advisory': 41.37, 'wait=:': 0.15, 'advisory_waiters_key=7142003': 39.84, 'wait=IO:WALSync': 0.52, 'wait=Lock:object': 0.03, 'wait=LWLock:WALWrite': 0.63, 'wait=Lock:transactionid': 1.57, 'wait=Client:ClientRead': 0.1, 'advisory_waiters_key=7142001': 1.56, 'wait=IO:WALWrite': 0.0, 'connections_max': 63.0}
+m=4: lock hold by operation (share, mean, p99 ms, n):
+  sweep                        100.0%  mean 1435  p99 2494  n=20
+  commit (incl. event write) mean/p99 ms: advance:delivered 690/1895, advance:picked_up 682/1895, create_order 672/1566, location 7.08/14.7, loop 63.4/604, sweep 7.99/12.1
+  location kicks: 0 passes, 0 assigned something; skipped 0; lost claims 458; zone cells/pass 0.00
+  counters: {'retryable:40P01': 132, 'loop:ticks': 130, 'loop:assigned': 470, 'loop:error:OperationalError': 8, 'loop:idle_passes': 3}
+  loop:tick_ms: n=138 mean 848 p50 664 p99 3052
+  loop:batch_size: n=138 mean 4.48 p50 3.86 p99 17.8
+  pg: {'active': 44.95, 'wait=Lock:advisory': 41.69, 'wait=Lock:transactionid': 1.86, 'idle_in_txn': 1.96, 'wait=:': 0.19, 'advisory_waiters_key=7142003': 40.35, 'advisory_waiters_key=7142001': 1.37, 'wait=IO:WALSync': 0.53, 'wait=LWLock:WALWrite': 0.54, 'wait=Client:ClientRead': 0.12, 'wait=IO:WALWrite': 0.0, 'wait=Lock:object': 0.02, 'connections_max': 63.0}
+m=6: lock hold by operation (share, mean, p99 ms, n):
+  sweep                        100.0%  mean 1771  p99 2744  n=16
+  commit (incl. event write) mean/p99 ms: advance:delivered 799/2084, advance:picked_up 766/2054, create_order 767/1566, location 6.74/14.7, loop 116/1070, sweep 87.7/949
+  location kicks: 0 passes, 0 assigned something; skipped 0; lost claims 365; zone cells/pass 0.00
+  counters: {'loop:ticks': 93, 'loop:assigned': 400, 'loop:error:OperationalError': 22, 'retryable:40P01': 156, 'loop:idle_passes': 11}
+  loop:tick_ms: n=115 mean 997 p50 972 p99 2522
+  loop:batch_size: n=116 mean 12.6 p50 11.0 p99 34.6
+  non-ok: {'create:503': 5, 'pickup:503': 1, 'deliver:503': 1}
+  pg: {'active': 45.57, 'wait=Lock:advisory': 42.21, 'idle_in_txn': 1.57, 'wait=LWLock:WALWrite': 0.48, 'wait=IO:WALSync': 0.46, 'advisory_waiters_key=7142003': 40.19, 'wait=Lock:transactionid': 2.13, 'wait=:': 0.15, 'wait=Client:ClientRead': 0.07, 'wait=Lock:object': 0.05, 'advisory_waiters_key=7142001': 2.03, 'connections_max': 62.0}
+
+order created -> assigned (event log, ms): m | orders | p50/p90/p99/max | never | by sweep
+  2 | 571 | 972/1895/2774/3266 | 0 | 43
+  3 | 574 | 1895/2774/3692/3831 | 0 | 64
+  4 | 542 | 1895/3052/4468/8063 | 0 | 86
+  6 | 524 | 2774/11589/48408/64007 | 16 | 111
+
+post-run: {'sweep_assignments': 469, 'waiting_at_end': {'pending': 303, 'queued': 794}, 'couriers_with_two_active_orders': 0, 'busy_couriers_without_order': 0, 'tables': {'couriers': [30735, 1, 5473, 2000], 'orders': [9766, 0, 8529, 105188], 'order_events': [0, 0, 23, 112850]}, 'leaders': {'loop:leader_acquired:0': 1, 'loop:leader_acquired:2': 1, 'loop:leader_acquired:1': 1, 'loop:leader_acquired:3': 1}, 'invariants': {'violations': 6, 'examples': ['order 4700d65d-334e-4215-b68d-e7efc699af41 is queued but its last event says assigned', 'order c265b822-4fb1-4a7d-802b-88f4adabdd60 is queued but its last event says assigned', 'order 99052318-9979-4551-b834-609a22f6a0e1 is queued but its last event says assigned', 'order 8350dafe-4a90-45ed-899f-ebe65c24e2af is pending but its last event says queued', 'order 8e504760-e136-4209-bff4-edf518fb41f0 is pending but its last event says queued'], 'quiescent_only': 304, 'quiescent_examples': ['order c7bc9a99-912f-426c-ac1a-38c436c97fd3 left pending', 'order 48fcd589-c61a-4050-83f9-a202b31a2dd5 left pending', 'order c95ab930-26b5-4439-9a05-a601ae1cc687 left pending', 'order 0a3bad91-994c-43f1-b03e-34f40f7a5cdb left pending', 'order 70c29b4a-b088-433b-9311-f1493ff6df6f left pending']}}
+# end 2026-12-22T01:17:50-05:00 load: 10.05 22.03 16.17
